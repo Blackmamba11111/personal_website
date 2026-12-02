@@ -1499,6 +1499,61 @@ const usersOf = w => JSON.parse(w.localStorage.getItem('inspection_board_users_v
     a8.window.close();
   }
 
+  /* ================= 「下次自动登录」勾选（默认不记住） ================= */
+  {
+    const quit = w => w.localStorage.getItem('inspect.lastLogin');
+    const SRV = [{ id: 'sso1', name: '集团统一身份', type: 'oidc', enabled: true, cfg: {} }];
+
+    /* 默认不勾：走统一身份登录成功，也不留自动登录标记 */
+    const d1 = makeDom({
+      sessionUser: null, errors, servers: SRV,
+      url: 'http://127.0.0.1:8899/inspection-dashboard.html?sso=demo'
+    });
+    await tick(260);
+    const n1 = d1.window.document;
+    check('登录页提供「下次自动登录」勾选', !!n1.getElementById('rememberSso'));
+    check('默认不勾选', n1.getElementById('rememberSso').checked === false);
+    check('未勾选时统一身份登录成功也不记住', quit(d1.window) !== 'sso', String(quit(d1.window)));
+    d1.window.close();
+
+    /* 勾选即写标记，取消即清除 */
+    const d2 = makeDom({ sessionUser: null, errors, servers: SRV });
+    await tick(200);
+    const w2 = d2.window, n2 = w2.document, cb = n2.getElementById('rememberSso');
+    cb.checked = true; fire(w2, cb, 'change');
+    check('勾选后写入自动登录标记', quit(w2) === 'sso', String(quit(w2)));
+    cb.checked = false; fire(w2, cb, 'change');
+    check('取消勾选后清除自动登录标记', quit(w2) === 'local', String(quit(w2)));
+    w2.close();
+
+    /* 上次记住过：复选框回显为已勾（并且自动跳转） */
+    const d3 = makeDom({
+      sessionUser: null, errors, servers: SRV,
+      installGlobals: w => {
+        w.localStorage.setItem('inspect.lastLogin', 'sso');
+        w.__ssoGoHook = () => {};
+      }
+    });
+    await tick(260);
+    check('记住过则回显为已勾', d3.window.document.getElementById('rememberSso').checked === true);
+    d3.window.close();
+
+    /* 主动退出：清标记，下次必须自己登录 */
+    const d4 = makeDom({
+      sessionUser: 'demo', errors, servers: SRV,
+      installGlobals: w => {
+        w.localStorage.setItem('inspect.lastLogin', 'sso');
+        w.__ssoGoHook = () => {};
+      }
+    });
+    await tick(320);
+    const w4 = d4.window;
+    click(w4, w4.document.getElementById('umLogout'));
+    await tick(140);
+    check('退出登录后清除自动登录标记', quit(w4) === 'local', String(quit(w4)));
+    w4.close();
+  }
+
   /* ================= 汇总 ================= */
   const pass = results.filter(r => r[0] === 'PASS').length;
   results.forEach(r => console.log(r[0].padEnd(5) + ' ' + r[1] + (r[2] && r[0] === 'FAIL' ? '   => ' + r[2] : '')));
