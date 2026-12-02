@@ -72,6 +72,30 @@ function makeSource() {
   const db = new DatabaseSync(dbFile);
   db.exec('CREATE TABLE t (x TEXT)');
   db.exec("INSERT INTO t VALUES ('台账一')");
+  /* 台账数据：供「人可读导出」验证目录层级与附件原名 */
+  db.exec('CREATE TABLE ledgers (username TEXT PRIMARY KEY, data TEXT NOT NULL)');
+  db.prepare('INSERT INTO ledgers VALUES (?, ?)').run('panchao', JSON.stringify({
+    regions: [{ id: 'r1', name: '北京' }],
+    customers: [
+      { id: 'c1', name: '中国银行/测试:客户', regionId: 'r1', units: [{ id: 'u1', name: 'DNS-北京' }, { id: 'u2', name: 'DHCP-黑山扈' }] },
+      { id: 'c2', name: '衡水银行', regionId: '' }
+    ],
+    visits: [
+      {
+        id: 'v1', customerId: 'c1', date: '2026-10-21', by: '潘超', mode: 'onsite', result: 'ok',
+        note: '备注第一行\n备注第二行', unitIds: ['u1'],
+        atts: [{ id: 'a', name: '巡检报告-A.doc', size: 1024 }, { id: 'b', name: '现场照片.pdf', size: 2048 }]
+      },
+      {
+        id: 'v2', customerId: 'c2', date: '2026-10-22', by: '李工', mode: 'remote', result: 'issue',
+        note: '', unitIds: [], atts: []
+      },
+      {
+        id: 'v3', customerId: 'c2', date: '2026-10-22', by: '李工', mode: 'onsite', result: 'ok',
+        note: '同一天第二条记录', unitIds: [], atts: []
+      }
+    ]
+  }));
   return { root, dataDir, db, dbFile };
 }
 
@@ -98,6 +122,36 @@ function makeSource() {
     check('解包后数据库存在', uFull.ok && !!uFull.dbPath);
     check('解包后附件存在', uFull.ok && fs.existsSync(path.join(uFull.filesDir, 'a.doc')));
 
+    /* 人可读台账导出：客户/分组/巡检日期 三级，txt 按报告名称，附件原名 */
+    const exRoot = path.join(uFull.dir, 'ledger-export');
+    const exDay = path.join(exRoot, '中国银行_测试_客户', 'DNS-北京', '2026-10-21');
+    check('全量包内含人可读台账导出', fs.existsSync(exRoot), exRoot);
+    check('导出按 客户/分组/巡检日期 三级展开', fs.existsSync(exDay), exDay);
+    check('客户名里的 / : 被清洗成下划线', fs.existsSync(path.join(exRoot, '中国银行_测试_客户')));
+    check('未勾选的分组不生成目录', !fs.existsSync(path.join(exRoot, '中国银行_测试_客户', 'DHCP-黑山扈')));
+    const txtPath = path.join(exDay, '巡检报告-A.txt');
+    check('txt 以报告名称命名', fs.existsSync(txtPath), txtPath);
+    const txt = fs.existsSync(txtPath) ? fs.readFileSync(txtPath, 'utf8') : '';
+    check('txt 含客户名称', txt.indexOf('客户名称：中国银行_测试_客户') >= 0);
+    check('txt 含分组与所属区域', txt.indexOf('区域分组：DNS-北京') >= 0 && txt.indexOf('所属区域：北京') >= 0);
+    check('txt 含日期/巡检人/方式/结果',
+      /巡检日期：2026-10-21/.test(txt) && /巡检人：潘超/.test(txt) &&
+      /巡检方式：现场/.test(txt) && /巡检结果：正常/.test(txt));
+    check('txt 含备注正文', txt.indexOf('备注第一行') > 0 && txt.indexOf('备注第二行') > 0);
+    check('txt 含附件清单', txt.indexOf('巡检报告-A.doc') > 0 && txt.indexOf('现场照片.pdf') > 0);
+    check('txt 带 BOM（记事本不乱码）', txt.charCodeAt(0) === 0xFEFF);
+    check('附件按原始文件名落到日期目录',
+      fs.existsSync(path.join(exDay, '巡检报告-A.doc')) && fs.existsSync(path.join(exDay, '现场照片.pdf')));
+    check('导出附件用硬链接而非复制',
+      rFull.manifest.export.linked >= 2 && rFull.manifest.export.copied === 0,
+      JSON.stringify(rFull.manifest.export));
+    check('manifest 记录导出统计', rFull.manifest.export.visits === 3 && rFull.manifest.export.texts === 3,
+      JSON.stringify(rFull.manifest.export));
+    const noGroupTxt = path.join(exRoot, '衡水银行', '2026-10-22', '李工-巡检记录.txt');
+    check('无分组客户直接落在客户目录下', fs.existsSync(noGroupTxt), noGroupTxt);
+    check('同日同客户重名 txt 自动加序号',
+      fs.existsSync(path.join(exRoot, '衡水银行', '2026-10-22', '李工-巡检记录-1.txt')));
+
     /* 仅配置 */
     const outCfg = path.join(src.root, 'inspection-20261125-0231-config.tar.gz');
     const rCfg = await BK.packBackup({
@@ -108,6 +162,12 @@ function makeSource() {
       rCfg.ok ? execFileSync('tar', ['-tzf', outCfg]).toString().replace(/\n/g, ' ') : '');
     const uCfg = await BK.unpackBackup(outCfg, path.join(src.root, 'r-cfg'));
     check('仅配置包解出数据库、无附件目录', uCfg.ok && !!uCfg.dbPath && uCfg.filesDir === '');
+    check('仅配置包也生成台账导出（只有 txt）',
+      fs.existsSync(path.join(uCfg.dir, 'ledger-export', '衡水银行', '2026-10-22', '李工-巡检记录.txt')));
+    check('仅配置包的导出不含附件实体',
+      !fs.existsSync(path.join(uCfg.dir, 'ledger-export', '中国银行_测试_客户', 'DNS-北京', '2026-10-21', '巡检报告-A.doc')));
+    check('还原只认 db 与 uploads，导出目录不影响还原',
+      uCfg.filesDir === '' && !!uCfg.dbPath && fs.existsSync(path.join(uCfg.dir, 'ledger-export')));
 
     /* 仅巡检报告 */
     const outFiles = path.join(src.root, 'inspection-20261125-0232-files.tar.gz');

@@ -2581,9 +2581,14 @@ async function runBackupOnce(o) {
       pushed.push({ id: t.id, name: t.name || t.host, ok: pr.ok, msg: pr.msg });
       logBackup(opts.kind, scope, name, r.size, pr.ok, opts.actor, (t.name || t.host) + '：' + pr.msg);
     }
+    /* 台账导出是包内的人可读副本：条数与缺失原件数写进运行日志，便于事后核对 */
+    const ex = (r.manifest && r.manifest.export) || {};
+    const exNote = ex.error
+      ? '，台账导出失败：' + ex.error
+      : (ex.visits ? '，台账 ' + ex.visits + ' 条' + (ex.missingAtt ? '（缺原件 ' + ex.missingAtt + '）' : '') : '');
     logBackup(opts.kind, scope, name, r.size, true, opts.actor,
-      '包 ' + Math.round(r.size / 1048576 * 10) / 10 + 'MB' + (pushed.length ? '，下发 ' + pushed.length + ' 台' : ''));
-    return { ok: true, file: name, size: r.size, scope: scope, targets: pushed };
+      '包 ' + Math.round(r.size / 1048576 * 10) / 10 + 'MB' + exNote + (pushed.length ? '，下发 ' + pushed.length + ' 台' : ''));
+    return { ok: true, file: name, size: r.size, scope: scope, targets: pushed, export: ex };
   } catch (e) {
     logBackup(opts.kind, scope, '', 0, false, opts.actor, e && e.message);
     return { ok: false, msg: (e && e.message) || '备份失败' };
