@@ -182,6 +182,8 @@ function installApiStub(window, opts) {
   const sidsOf = (u) => Array.isArray(u.serverIds) ? u.serverIds : (u.serverId ? [u.serverId] : []);
   const viewOf = (u) => {
     const v = userView(u);
+    /* 与真实服务端一致：登录锁定是进程内存态，只在超管列表里附带快照 */
+    if (u.loginLock) v.loginLock = u.loginLock;
     const ids = sidsOf(u);
     const s = srv.servers.filter(x => x.id === (u.serverId || ''))[0];
     if (s) { v.serverName = s.name; v.serverType = s.type; }
@@ -744,6 +746,19 @@ function installApiStub(window, opts) {
       if (!shareFrom && body.data) srv.ledgers[un] = body.data;
       writeMirror();
       return ok({ user: viewOf(nu) });
+    }
+
+    /* 超管应急解锁：与真实服务端同口径，只清账号维度 */
+    const mlock = /^\/users\/([^/]+)\/unlock$/.exec(p);
+    if (mlock) {
+      if (auth.role !== 'admin') return bad('仅超级管理员可解除登录锁定', 403);
+      if (method !== 'POST') return bad('方法不支持', 405);
+      const tl = findUser(decodeURIComponent(mlock[1]));
+      if (!tl) return bad('用户不存在', 404);
+      const was = !!(tl.loginLock && tl.loginLock.locked);
+      tl.loginLock = { locked: false, leftMs: 0, fails: 0 };
+      srv.calls.push({ path: p, method: method, body: body });
+      return ok({ unlocked: was, leftMs: 0 });
     }
 
     const mwx = /^\/users\/([^/]+)\/wx-(test|log)$/.exec(p);

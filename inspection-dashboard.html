@@ -10276,6 +10276,11 @@
       var s = userDataCount(u.username);
       var pm = u.multiLedger ? userDataCount(mineKeyOf(u.username)) : null;
       var isSelf = u.id === AUTH.user.id;
+      /* 登录锁定：后端只在超管列表里下发 loginLock；Worker 版没有该字段，自然不显示 */
+      var lk = u.loginLock || null;
+      var lockTag = (lk && lk.locked)
+        ? ' <span class="tag ro" title="连续登录失败已临时锁定，到期自动解除">锁定 ' + fmtLockLeft(lk.leftMs) + '</span>'
+        : '';
       var lastAdmin = u.role === 'admin' && countAdmins(u.id) === 0;
       var delDisabled = isSelf || lastAdmin;
       var remote = (u.source || 'local') !== 'local';
@@ -10289,7 +10294,7 @@
         '<td><div class="uname-cell">' +
           '<span class="uavatar' + (u.role === 'admin' ? ' admin' : '') + '">' + esc(initialOf(u.username)) + '</span>' +
           '<div><div style="font-weight:600;">' + esc(u.username) +
-            (isSelf ? ' <span class="tag user">当前登录</span>' : '') + '</div>' +
+            (isSelf ? ' <span class="tag user">当前登录</span>' : '') + lockTag + '</div>' +
             (subParts ? '<div class="sub2">' + subParts + '</div>' : '') + '</div>' +
         '</div></td>' +
         '<td>' + esc(u.name) + (u.nameCn ? ' <span class="tag user" title="CRM 维护人比对使用的中文姓名">' + esc(u.nameCn) + '</span>' : '') + '</td>' +
@@ -10316,6 +10321,7 @@
           '<button type="button" class="btn sm" data-ua="logs">日志</button>' +
           '<button type="button" class="btn sm" data-ua="edit">编辑</button>' +
           '<button type="button" class="btn sm" data-ua="clone" title="以该用户的配置新建用户（角色 / 权限 / 账号类型 / 初始数据共享）">复制配置</button>' +
+          ((lk && lk.locked) ? '<button type="button" class="btn sm" data-ua="unlock" title="立即解除该账号的登录锁定（只清账号维度，来源 IP 限流另算）">解锁</button>' : '') +
           '<button type="button" class="btn sm" data-ua="pwd"' +
             (remote ? ' disabled title="该账号由 ' + esc(sourceText(u)) + ' 校验密码，请到对应系统重置"' : '') +
             '>重置密码</button>' +
@@ -10830,6 +10836,25 @@
     });
   }
 
+  /* 锁定剩余时间：4:12 这种读数，和看板其它计时保持一致的紧凑写法 */
+  function fmtLockLeft(ms) {
+    var s = Math.max(0, Math.round((ms || 0) / 1000));
+    return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
+  }
+
+  /* 超管应急解锁：只解账号维度的锁定，来源 IP 限流是另一套计数 */
+  function unlockUser(u) {
+    api('/users/' + encodeURIComponent(u.username) + '/unlock', { method: 'POST' }).then(function (r) {
+      if (!r || !r.ok) { toast((r && r.error) || '解锁失败'); return; }
+      var d = r.data || {};
+      refreshUsersThen(true).then(function () {
+        toast(d.unlocked
+          ? '已解除「' + u.name + '」的登录锁定'
+          : '该账号当前未被锁定，无需解锁');
+      });
+    });
+  }
+
   function toggleUser(u) {
     var t = userList().filter(function (x) { return x.id === u.id; })[0];
     if (!t) return;
@@ -11131,6 +11156,7 @@
       else if (act === 'pwd') openPwdModal(u);
       else if (act === 'toggle') toggleUser(u);
       else if (act === 'logs') openLogsPage(u.username);
+      else if (act === 'unlock') unlockUser(u);
       else if (act === 'del') deleteUser(u);
     });
 

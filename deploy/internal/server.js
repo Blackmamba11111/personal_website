@@ -1675,6 +1675,13 @@ function failAccount(name) {
 function failIp(ip) {
   return guardFail('ip:' + ip, { limit: IP_FAIL_LIMIT, windowMs: IP_FAIL_WINDOW, blockMs: IP_BLOCK_MS });
 }
+/* 超管视角的锁定快照：locked 时带剩余毫秒，未锁定则回当前累计失败次数。
+   guardWaitMs 有「到期即清零」的副作用，这里正好借它顺手清掉过期锁。 */
+function lockSnapshot(name) {
+  const left = guardWaitMs('u:' + name);
+  const g = loginGuard.get('u:' + name);
+  return { locked: left > 0, leftMs: left, fails: (g && !left) ? g.fails : 0 };
+}
 /* 429 + Retry-After：让前端能显示「还有几分钟」，也方便运维排查 */
 function tooMany(res, ms, what) {
   const secs = Math.max(1, Math.ceil(ms / 1000));
@@ -3804,7 +3811,9 @@ async function handleApi(req, res, url) {
     if (!isAdmin) return bad(res, '仅超级管理员可查看用户列表', 403);
     const smap = serversMap();
     const users = attachBindings(db.prepare('SELECT ' + USER_COLS + ' FROM users ORDER BY created_at').all()
-      .map(function (r) { return mapUser(r, smap); }));
+      .map(function (r) { return mapUser(r, smap); }))
+      /* 登录锁定是进程内存态，只在超管列表里附带快照，供「解锁」按钮判断 */
+      .map(function (u) { u.loginLock = lockSnapshot(u.username); return u; });
     return ok(res, { users: users });
   }
 
@@ -3883,6 +3892,22 @@ async function handleApi(req, res, url) {
     return ok(res, {
       user: attachBindings([mapUser(db.prepare('SELECT ' + USER_COLS + ' FROM users WHERE username = ?').get(username), serversMap())])[0]
     });
+  }
+
+  /* 超管一键解除登录锁定：连续失败 5 次后会自动解锁（5 分钟起，最久 30 分钟），
+     但现场着急用时等不了，这里给一个立即解除的出口。
+     只清账号维度；来源 IP 限流是另一套计数，不受此操作影响。 */
+  const mlock = /^\/api\/users\/([^/]+)\/unlock$/.exec(p);
+  if (mlock) {
+    if (!isAdmin) return bad(res, '仅超级管理员可解除登录锁定', 403);
+    if (method !== 'POST') return bad(res, '方法不支持', 405);
+    const target = normName(decodeURIComponent(mlock[1]));
+    const left = guardWaitMs('u:' + target);
+    loginGuard.delete('u:' + target);
+    if (left > 0) {
+      console.log('[auth] ' + me.username + ' 解除了 ' + target + ' 的登录锁定（剩余 ' + Math.ceil(left / 1000) + ' 秒）');
+    }
+    return ok(res, { unlocked: left > 0, leftMs: left });
   }
 
   /* 企业微信：发送测试消息 / 查询最近推送流水（均限超管） */

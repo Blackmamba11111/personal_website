@@ -137,6 +137,39 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
     const afterLock = await req('POST', '/api/auth/login', { username: lockUser, password: 'Zx9kLm2pQ' });
     check('账号锁定后正确口令同样被拒', afterLock.status === 429, afterLock.status + ' ' + afterLock.text.slice(0, 70));
 
+    /* ---------- 4.1 超管应急解锁 ---------- */
+    const listBefore = await req('GET', '/api/users', null, token);
+    const lkRow = (listBefore.json && listBefore.json.data && listBefore.json.data.users || [])
+      .filter(function (x) { return x.username === lockUser; })[0];
+    check('用户列表下发 loginLock 并标记已锁', !!(lkRow && lkRow.loginLock && lkRow.loginLock.locked === true),
+      lkRow && lkRow.loginLock ? JSON.stringify(lkRow.loginLock) : '缺 loginLock 字段');
+    check('loginLock 带剩余锁定毫秒', !!(lkRow && lkRow.loginLock && lkRow.loginLock.leftMs > 0),
+      lkRow && lkRow.loginLock ? String(lkRow.loginLock.leftMs) : '');
+
+    /* 普通账号不得解锁 */
+    const roUser = 'sec_ro_' + Date.now().toString(36);
+    await req('POST', '/api/users', { username: roUser, name: '只读测试', role: 'user', perm: 'ro', password: 'Zx9kLm2pQ' }, token);
+    const roLogin = await req('POST', '/api/auth/login', { username: roUser, password: 'Zx9kLm2pQ' });
+    const roToken = roLogin.json && roLogin.json.data ? roLogin.json.data.token : '';
+    const forbidden = await req('POST', '/api/users/' + encodeURIComponent(lockUser) + '/unlock', null, roToken);
+    check('普通账号调用解锁返回 403', forbidden.status === 403, forbidden.status + ' ' + forbidden.text.slice(0, 70));
+
+    /* 超管解锁后立刻可以登录 */
+    const unlock = await req('POST', '/api/users/' + encodeURIComponent(lockUser) + '/unlock', null, token);
+    check('超管解锁返回 unlocked=true',
+      unlock.status === 200 && unlock.json && unlock.json.data && unlock.json.data.unlocked === true,
+      unlock.status + ' ' + unlock.text.slice(0, 90));
+    const afterUnlock = await req('POST', '/api/auth/login', { username: lockUser, password: 'Zx9kLm2pQ' });
+    check('解锁后正确口令可正常登录',
+      afterUnlock.status === 200 && afterUnlock.json && afterUnlock.json.data && afterUnlock.json.data.token,
+      afterUnlock.status + ' ' + afterUnlock.text.slice(0, 80));
+
+    /* 重复解锁：明确回报未锁定，而不是报错 */
+    const unlock2 = await req('POST', '/api/users/' + encodeURIComponent(lockUser) + '/unlock', null, token);
+    check('未锁定时解锁返回 unlocked=false',
+      unlock2.status === 200 && unlock2.json && unlock2.json.data && unlock2.json.data.unlocked === false,
+      unlock2.status + ' ' + unlock2.text.slice(0, 80));
+
     /* 不存在的账号：只累计来源，不产生账号锁 */
     const ghost = 'ghost_' + Date.now().toString(36);
     const ghostCodes = [];
