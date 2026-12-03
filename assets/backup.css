@@ -1,7 +1,10 @@
-/* 备份与恢复 · 技术手册风（2026-11-25 改版）
+/* 备份与恢复 · 精密仪表风（2026-12-03 与看板统一）
  *
- * 方向：Technical Manual / 仪器面板。纸面 + 墨黑 + 信号橙，侧栏分区编号 01–04，
- * 数字与标签一律等宽，形成「读数」质感。
+ * 方向：Instrument / 仪器面板。令牌直接对齐看板（inspection-dashboard.html 的 :root）：
+ * 石墨中性底 #E9EDF3、纯白面板、ZDNS 蓝 #1466E8、收紧圆角、贴地短阴影。
+ * 保留的识别点：侧栏分区编号 01–04 与顶部读数条 —— 那是信息结构，不是装饰。
+ * 去掉的：纸白底 #FBFBF9 与信号橙 #C2410C —— 它们是上一版「技术手册」的语言，
+ * 与看板并排会像两个产品。
  *
  * 独立成文件的原因：
  *   1) 主页面（inspection-dashboard.html）有 614400 B 体积守卫，余量不足 200 B；
@@ -12,18 +15,25 @@
  */
 
 #bkView {
-  --bk-ink: #12100e;
-  --bk-ink2: #55504a;
-  --bk-ink3: #8b857c;
-  --bk-paper: #fbfbf9;
+  --bk-ink: #0b121f;
+  --bk-ink2: #4b5768;
+  --bk-ink3: #7c8798;
+  --bk-ink4: #a3adbc;
+  /* 比看板 --bg(#E9EDF3) 浅一档：本页信息密度高，强灰底会让分隔线显得脏 */
+  --bk-paper: #f1f4f9;
   --bk-panel: #ffffff;
-  --bk-wash: #f4f3ef;
-  --bk-line: #e0ddd6;
-  --bk-line2: #edeae4;
-  --bk-accent: #c2410c;
-  --bk-accent-soft: #fdf1ea;
-  --bk-ok: #2f6b3e;
-  --bk-bad: #a32a22;
+  --bk-wash: #f5f7fb;
+  --bk-line: #dce3ee;
+  --bk-line2: #ebeff6;
+  --bk-accent: #1466e8;
+  --bk-accent-deep: #0f55c9;
+  --bk-accent-soft: #ebf2fe;
+  --bk-ok: #0e8a62;
+  --bk-bad: #c0292b;
+  --bk-bad-soft: #fbeceb;
+  --bk-r: 5px;
+  --bk-sh: 0 1px 1px rgba(11, 18, 31, .04), 0 3px 6px -2px rgba(11, 18, 31, .08);
+  --bk-sh-2: 0 1px 2px rgba(11, 18, 31, .06), 0 10px 22px -10px rgba(11, 18, 31, .18);
   --bk-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --bk-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
 
@@ -48,7 +58,8 @@
   gap: 24px;
   padding: 18px 28px 16px;
   background: var(--bk-panel);
-  border-bottom: 1px solid var(--bk-ink);
+  border-bottom: 1px solid var(--bk-line);
+  box-shadow: var(--bk-sh);
 }
 
 #bkView .bk-kicker {
@@ -104,7 +115,7 @@
   height: 31px;
   padding: 0 12px;
   border: 1px solid var(--bk-line);
-  border-radius: 2px;
+  border-radius: var(--bk-r);
   background: var(--bk-panel);
   color: var(--bk-ink2);
   font-family: var(--bk-sans);
@@ -158,8 +169,8 @@
 }
 
 #bkView .bk-btn.cta:hover {
-  background: #a5370a;
-  border-color: #a5370a;
+  background: var(--bk-accent-deep);
+  border-color: var(--bk-accent-deep);
   color: #fff;
 }
 
@@ -180,7 +191,12 @@
 #bkView .bk-readout {
   display: grid;
   grid-template-columns: 1.5fr 1fr 1fr 1fr;
-  border-bottom: 1px solid var(--bk-line);
+  margin-top: 14px;
+  padding: 0 20px;
+  background: var(--bk-panel);
+  border: 1px solid var(--bk-line);
+  border-radius: 7px;
+  box-shadow: var(--bk-sh);
 }
 
 #bkView .bk-cell {
@@ -223,10 +239,10 @@
 }
 
 #bkView .bk-alert {
-  margin-top: 0;
+  margin-top: 8px;
   padding: 10px 14px;
   border-left: 2px solid var(--bk-bad);
-  background: #fdf3f2;
+  background: var(--bk-bad-soft);
   font-size: 12px;
   line-height: 1.55;
   color: var(--bk-bad);
@@ -237,19 +253,31 @@
 }
 
 /* ---------- 分区 ---------- */
+/* 分区卡片化：与看板一致的「灰底 + 白面板 + 细边框 + 贴地阴影」。
+   编号 01–04 留在灰底上，作为卡片外的刻度，不再靠分隔线切分。 */
 #bkView .bk-sec {
   display: grid;
   grid-template-columns: 66px minmax(0, 1fr);
   gap: 0 8px;
-  padding: 30px 0 4px;
-  border-top: 1px solid var(--bk-line);
-  margin-top: 30px;
+  padding: 0;
+  border-top: 0;
+  margin-top: 14px;
+  align-items: start;
 }
 
 #bkView .bk-sec:first-of-type {
   border-top: 0;
-  margin-top: 8px;
-  padding-top: 22px;
+  margin-top: 14px;
+  padding-top: 0;
+}
+
+#bkView .bk-sec > div:last-child {
+  min-width: 0;
+  padding: 18px 20px 20px;
+  background: var(--bk-panel);
+  border: 1px solid var(--bk-line);
+  border-radius: 7px;
+  box-shadow: var(--bk-sh);
 }
 
 #bkView .bk-num {
@@ -258,8 +286,8 @@
   font-weight: 300;
   line-height: 1;
   letter-spacing: -.06em;
-  color: #cdc7bb;
-  padding-top: 1px;
+  color: var(--bk-ink4);
+  padding-top: 15px;
   user-select: none;
 }
 
@@ -319,14 +347,14 @@
   position: relative;
   display: block;
   padding: 13px 15px 12px;
-  border: 1px solid #d5d0c4;
-  border-radius: 2px;
+  border: 1px solid var(--bk-line);
+  border-radius: var(--bk-r);
   background: var(--bk-panel);
   transition: border-color .16s ease, background .16s ease;
 }
 
 #bkView .bk-opt:hover .bk-opt-box {
-  border-color: #9c9587;
+  border-color: var(--bk-ink4);
 }
 
 #bkView .bk-opt .bk-opt-t {
@@ -341,8 +369,8 @@
 #bkView .bk-opt .bk-opt-t i {
   width: 13px;
   height: 13px;
-  border: 1px solid #a8a196;
-  border-radius: 1px;
+  border: 1px solid var(--bk-line);
+  border-radius: 3px;
   flex: 0 0 auto;
   position: relative;
 }
@@ -357,8 +385,8 @@
 }
 
 #bkView .bk-opt input:checked + .bk-opt-box {
-  border-color: var(--bk-ink);
-  background: #fff;
+  border-color: var(--bk-accent);
+  background: var(--bk-panel);
 }
 
 #bkView .bk-opt input:checked + .bk-opt-box::before {
@@ -372,8 +400,8 @@
 }
 
 #bkView .bk-opt input:checked + .bk-opt-box .bk-opt-t i {
-  border-color: var(--bk-ink);
-  background: var(--bk-ink);
+  border-color: var(--bk-accent);
+  background: var(--bk-accent);
 }
 
 #bkView .bk-opt input:checked + .bk-opt-box .bk-opt-t i::after {
@@ -441,13 +469,13 @@
 }
 
 #bkView .bk-chip:hover .bk-chip-t {
-  border-color: #9c9587;
+  border-color: var(--bk-ink4);
   color: var(--bk-ink);
 }
 
 #bkView .bk-chip input:checked + .bk-chip-t {
-  border-color: var(--bk-ink);
-  background: var(--bk-ink);
+  border-color: var(--bk-accent);
+  background: var(--bk-accent);
   color: #fff;
 }
 
@@ -472,9 +500,9 @@
 
 #bkView .bk-empty {
   padding: 22px 18px;
-  border: 1px dashed #d8d3c8;
-  border-radius: 2px;
-  background: #fdfcfa;
+  border: 1px dashed var(--bk-line);
+  border-radius: var(--bk-r);
+  background: var(--bk-wash);
   font-size: 12px;
   line-height: 1.65;
   color: var(--bk-ink3);
@@ -507,7 +535,7 @@
 }
 
 #bkView .bk-item:hover {
-  background: #f7f6f2;
+  background: var(--bk-wash);
   box-shadow: inset 2px 0 0 var(--bk-accent);
 }
 
@@ -546,7 +574,7 @@
 
 #bkView .bk-item-t .m i {
   font-style: normal;
-  color: #c4beb2;
+  color: var(--bk-ink4);
   padding: 0 3px;
 }
 
@@ -586,7 +614,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #c4beb2;
+  background: var(--bk-ink4);
   flex: 0 0 auto;
 }
 
@@ -595,7 +623,7 @@
 }
 
 #bkView .bk-st.ok::before {
-  background: #3f8a52;
+  background: var(--bk-ok);
 }
 
 #bkView .bk-st.bad {
@@ -603,12 +631,12 @@
 }
 
 #bkView .bk-st.bad::before {
-  background: #c0392f;
+  background: var(--bk-bad);
 }
 
 #bkView .bk-st.off::before {
-  background: #c4beb2;
-  box-shadow: inset 0 0 0 1px #fbfbf9;
+  background: var(--bk-ink4);
+  box-shadow: inset 0 0 0 1px var(--bk-panel);
 }
 
 /* ---------- 文件行（四列） ---------- */
@@ -640,7 +668,7 @@
   font-size: 10px;
   letter-spacing: .12em;
   text-transform: uppercase;
-  color: #7a746a;
+  color: var(--bk-ink3);
 }
 
 #bkView .bk-file-head span:nth-child(2),
@@ -654,7 +682,7 @@
   margin-top: 14px;
   padding: 18px;
   border: 1px solid var(--bk-line);
-  border-radius: 2px;
+  border-radius: var(--bk-r);
   background: var(--bk-wash);
 }
 
@@ -681,8 +709,8 @@
   width: 100%;
   height: 34px;
   padding: 0 10px;
-  border: 1px solid #d9d4c9;
-  border-radius: 2px;
+  border: 1px solid var(--bk-line);
+  border-radius: var(--bk-r);
   background: #fff;
   font-family: var(--bk-sans);
   font-size: 12.5px;
@@ -705,13 +733,13 @@
 #bkView .bk-fld > textarea:focus {
   outline: none;
   border-color: var(--bk-accent);
-  box-shadow: 0 0 0 3px rgba(194, 65, 12, .1);
+  box-shadow: 0 0 0 3px rgba(20, 102, 232, .14);
 }
 
 #bkView .bk-fld > input[disabled],
 #bkView .bk-fld > select[disabled],
 #bkView .bk-fld > textarea[disabled] {
-  background: #f0eee9;
+  background: var(--bk-wash);
   color: var(--bk-ink3);
 }
 
@@ -796,7 +824,7 @@
   font-size: 11px;
   line-height: 1.6;
   color: var(--bk-ink3);
-  border-bottom: 1px dotted #e6e2d9;
+  border-bottom: 1px dotted var(--bk-line2);
 }
 
 #bkView .bk-log-row:last-child {
