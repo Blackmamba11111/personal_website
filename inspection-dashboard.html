@@ -3066,7 +3066,7 @@
 
   /* ---------------- 状态 ---------------- */
   var DB = { regions: [], customers: [], visits: [] };
-  var state = { quarter: quarterKey(new Date()), filter: 'all', regionFilter: 'all', keyword: '', selectedId: null, crmMine: 'all', detailMonth: null };
+  var state = { quarter: quarterKey(new Date()), filter: 'all', regionFilter: 'all', keyword: '', selectedId: null, crmMine: 'all', detailMonth: null, detailId: null };
   var prefs = { autoRemind: true, mutedQuarters: [] };
   var map = null, markerLayer = null, focusLayer = null, infoWindow = null, mapReady = false;
   var regionPolyLayer = null, regionCircleLayer = null, regionLabelLayer = null, candidateLayer = null;
@@ -3406,6 +3406,35 @@
     if (state.keyword.trim()) out.push('关键词包含「' + state.keyword.trim() + '」');
     return out;
   }
+  /* ---------------- 详情开着时单击客户 = 切换台账 ----------------
+     双击已经直达台账，单击再跳一次没有意义；延迟 220ms 执行，双击会先取消它。
+     正在填写巡检内容时先确认，避免误点丢掉刚录入的备注与附件。 */
+  var detailSwitchTimer = 0;
+  function cancelDetailSwitch() {
+    if (detailSwitchTimer) { clearTimeout(detailSwitchTimer); detailSwitchTimer = 0; }
+  }
+  function visitFormDirty() {
+    var by = document.getElementById('dVisitBy');
+    var note = document.getElementById('dVisitNote');
+    return !!((by && by.value.trim()) || (note && note.value.trim()) || pendingAtts.length);
+  }
+  function scheduleDetailSwitch(id) {
+    cancelDetailSwitch();
+    detailSwitchTimer = setTimeout(function () {
+      detailSwitchTimer = 0;
+      if (!detailOpened() || state.selectedId !== id) return;
+      /* 这 220ms 里用户又打开了客户编辑等其它弹窗：不要抢焦点切台账 */
+      var custMask = document.getElementById('maskCust');
+      if (custMask && custMask.classList.contains('on')) return;
+      var go = function () { openDetail(id, { keepSection: true }); };
+      if (!canWrite() || !visitFormDirty()) { go(); return; }
+      var c = DB.customers.filter(function (x) { return x.id === id; })[0];
+      askConfirm('切换客户',
+        '当前登记的巡检内容还没保存，切换后会丢失。<br>仍要切换到「<b>' + esc(c ? c.name : '') + '</b>」吗？',
+        go, '切换');
+    }, 220);
+  }
+
   function renderList() {
     var qk = state.quarter;
     var kw = state.keyword.trim().toLowerCase();
@@ -3485,24 +3514,27 @@
     if (orphan.length) drawGroup('未归类', '#94A3B8', orphan);
 
     box.innerHTML = html;
-    /* 双击卡片打开详情抽屉（委托，重建不丢监听） */
+    /* 双击卡片：打开详情并直接落到「巡检台账」（登记巡检 + 历史记录） */
     box.ondblclick = function (e) {
       var el = e.target.closest ? e.target.closest('.card-cust') : null;
       if (!el) return;
       e.preventDefault();
-      openDetail(el.getAttribute('data-id'));
+      cancelDetailSwitch();
+      openDetail(el.getAttribute('data-id'), { section: 'dVisitFormBlock' });
     };
     Array.prototype.forEach.call(box.querySelectorAll('.card-cust'), function (el) {
       el.onclick = function () {
         var id = el.getAttribute('data-id');
-        /* 选中左侧客户即在地图定位（2026-11-09）：居中 + 高亮环 + 信息窗，便于对照地址与坐标。
-           2026-11-18：不再直接弹出详情抽屉——查看 / 登记巡检统一从地图气泡上的按钮进入，
-           避免「只想看一眼位置」也被整块巡检信息打断。地图不可用（气泡不存在）时直接打开详情兜底。
-           renderList 放最后：重建后按 state.selectedId 补上 .sel。 */
+        /* 以详情当前展示的客户为基准：确认框被取消时 selectedId 已改，不能拿它判断 */
+        var shownId = state.detailId;
+        /* 选中左侧客户即在地图定位（2026-11-09）：居中 + 高亮环 + 信息窗。
+           地图不可用（气泡不存在）时直接打开详情兜底。renderList 放最后补 .sel。 */
         state.selectedId = id;
         focusOn(id, true);
         if (!mapReady) openDetail(id);
         renderList();
+        /* 详情已经开着：单击别的客户就把台账切过去，停在当前所在段 */
+        if (mapReady && shownId !== id && detailOpened()) scheduleDetailSwitch(id);
       };
     });
   }
@@ -5844,10 +5876,37 @@
     bindAttChips(mDetail);
   }
 
-  function openDetail(id) {
+  /* 详情分段定位：导航点击与「双击客户直达巡检台账」共用一套滚动 + 高亮 */
+  function detailSectionNow() {
+    var b = document.querySelector('#dNav button.on');
+    return b ? (b.getAttribute('data-dnav') || 'top') : 'top';
+  }
+  function scrollDetailTo(key, smooth) {
+    var body = document.querySelector('#maskDetail .modal-body');
+    if (!body) return;
+    var nav = document.getElementById('dNav');
+    if (nav) {
+      Array.prototype.forEach.call(nav.querySelectorAll('button'), function (b) {
+        b.classList.toggle('on', (b.getAttribute('data-dnav') || '') === (key || 'top'));
+      });
+    }
+    var el = key && key !== 'top' ? document.getElementById(key) : null;
+    var y = 0;
+    if (el) y = Math.max(0, el.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - 6);
+    if (smooth && body.scrollTo) body.scrollTo({ top: y, behavior: 'smooth' });
+    else body.scrollTop = y;
+  }
+  function detailOpened() {
+    var m = document.getElementById('maskDetail');
+    return !!m && m.classList.contains('on');
+  }
+  function openDetail(id, opts) {
+    var o = opts || {};
     var c = DB.customers.filter(function (x) { return x.id === id; })[0];
     if (!c) return;
-    if (state.selectedId !== id) state.detailMonth = null;   /* 换客户时清掉上一位选中的月份 */
+    /* 用 detailId 判断「换客户」：左侧单击已先改 selectedId，用它判断会漏清月份 */
+    if (state.detailId !== id) state.detailMonth = null;
+    state.detailId = id;
     state.selectedId = id;
     var qk = state.quarter, p = quarterParts(qk);
     var s = statusOf(c, qk);
@@ -6094,16 +6153,13 @@
       : '当前为只读视图，不能登记巡检';
     closeDetailMore();
 
-    /* 重新打开详情时回到顶部，并复位分段导航高亮 */
+    /* 落点：默认回到顶部；双击客户直达「登记巡检」，切换客户时沿用当前段，
+       避免每次切换都被弹回概览 */
+    var sec = o.section || (o.keepSection ? detailSectionNow() : 'top');
     var dBody0 = document.querySelector('#maskDetail .modal-body');
     if (dBody0) dBody0.scrollTop = 0;
-    var dNav0 = document.getElementById('dNav');
-    if (dNav0) {
-      Array.prototype.forEach.call(dNav0.querySelectorAll('button'), function (b, i) {
-        b.classList.toggle('on', i === 0);
-      });
-    }
     openModal('maskDetail');
+    scrollDetailTo(sec, false);
     scheduleMapResize();
     /* 强制对齐：抽屉此刻已展开，才能按真实遮挡把点推到「可见区」中心；
        列表点选的 focusOn 发生在抽屉展开之前，必须在这里补一次。
@@ -7011,17 +7067,8 @@
         var b = e.target && e.target.closest ? e.target.closest('button[data-dnav]') : null;
         if (!b) return;
         var key = b.getAttribute('data-dnav');
-        var body = document.querySelector('#maskDetail .modal-body');
-        if (!body) return;
-        Array.prototype.forEach.call(dNavBox.querySelectorAll('button'), function (x) {
-          x.classList.toggle('on', x === b);
-        });
-        if (key === 'top') { body.scrollTop = 0; return; }
-        var el = document.getElementById(key);
-        if (!el) return;
-        var top = el.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop;
-        body.scrollTo ? body.scrollTo({ top: Math.max(0, top - 6), behavior: 'smooth' })
-                      : (body.scrollTop = Math.max(0, top - 6));
+        if (!document.querySelector('#maskDetail .modal-body')) return;
+        scrollDetailTo(key, true);
       });
     }
     /* 巡检附件：选文件只入队，点「保存巡检记录」时才真正上传 */
@@ -7549,6 +7596,7 @@
     });
     state.selectedId = null;
     state.detailMonth = null;
+    state.detailId = null;
     try { if (infoWindow) infoWindow.close(); } catch (e) {}
   }
 

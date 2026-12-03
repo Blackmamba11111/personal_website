@@ -13,6 +13,7 @@ const SUITES = [
   ['看板 · 地图图层', 'test-map.js'],
   ['看板 · 客户管理页', 'test-custs.js'],
   ['看板 · 巡检分组', 'test-units.js'],
+  ['看板 · 详情直达台账与切换', 'test-detail-switch.js'],
   ['看板 · 一年2次（半年口径）', 'test-half.js'],
   ['看板 · 弹窗防误关', 'test-modal-guard.js'],
   ['看板 · CRM 台账关联', 'test-crm.js'],
