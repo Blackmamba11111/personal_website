@@ -1992,7 +1992,7 @@
       <div class="field" id="uPwdField">
         <label for="uPwd">初始密码 <span class="req">*</span></label>
         <div class="pwd-wrap">
-          <input type="password" id="uPwd" autocomplete="new-password" placeholder="至少 6 位">
+          <input type="password" id="uPwd" autocomplete="new-password" placeholder="至少 8 位">
           <button type="button" class="pwd-eye" data-eye="uPwd" aria-pressed="false" aria-label="显示密码" title="显示密码"><svg class="i-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.7-6.5 10-6.5S22 12 22 12s-3.7 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.7"/></svg><svg class="i-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.7-6.5 10-6.5S22 12 22 12s-3.7 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.7"/><path d="m4 20 16-16"/></svg></button>
         </div>
         <div class="hint" id="uPwdHint">该用户首次登录后建议自行修改密码。</div>
@@ -2134,7 +2134,7 @@
         <div id="bSourceExtra" style="margin-top:8px;display:none;">
           <div class="src-pick" id="bServerList" style="display:none;"></div>
           <div class="pwd-wrap" id="bSourcePwdWrap" style="display:none;">
-            <input type="password" id="bSourcePwd" autocomplete="new-password" placeholder="切回本地的统一初始密码（至少 6 位）">
+            <input type="password" id="bSourcePwd" autocomplete="new-password" placeholder="切回本地的统一初始密码（至少 8 位）">
             <button type="button" class="pwd-eye" data-eye="bSourcePwd" aria-pressed="false" aria-label="显示密码" title="显示密码"><svg class="i-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.7-6.5 10-6.5S22 12 22 12s-3.7 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.7"/></svg><svg class="i-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.7-6.5 10-6.5S22 12 22 12s-3.7 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.7"/><path d="m4 20 16-16"/></svg></button>
           </div>
           <div class="hint" id="bSourceHint"></div>
@@ -2699,7 +2699,7 @@
       <div class="field">
         <label for="pwdNew">新密码 <span class="req">*</span></label>
         <div class="pwd-wrap">
-          <input type="password" id="pwdNew" autocomplete="new-password" placeholder="至少 6 位">
+          <input type="password" id="pwdNew" autocomplete="new-password" placeholder="至少 8 位">
           <button type="button" class="pwd-eye" data-eye="pwdNew" aria-pressed="false" aria-label="显示密码" title="显示密码"><svg class="i-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.7-6.5 10-6.5S22 12 22 12s-3.7 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.7"/></svg><svg class="i-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.7-6.5 10-6.5S22 12 22 12s-3.7 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.7"/><path d="m4 20 16-16"/></svg></button>
         </div>
       </div>
@@ -5429,7 +5429,7 @@
             return window.mammoth.convertToHtml({ arrayBuffer: ab }).then(function (res) {
               if (!vwActive(seq)) return;
               body.innerHTML = '<div class="vw-doc">' +
-                (res && res.value ? res.value : '<p>（文档没有可显示的文本内容）</p>') + '</div>';
+                (sanitizeDocHtml(res && res.value) || '<p>（文档没有可显示的文本内容）</p>') + '</div>';
             });
           });
       }
@@ -5443,7 +5443,7 @@
             throw new Error('该文档无法解析（' + (e && e.message ? e.message : '格式不支持') + '），请下载后查看');
           }
           if (!vwActive(seq)) return;
-          body.innerHTML = showWarn(out.warn) + '<div class="vw-doc">' + (out.html || '<p>（空白文档）</p>') + '</div>';
+          body.innerHTML = showWarn(out.warn) + '<div class="vw-doc">' + (sanitizeDocHtml(out.html) || '<p>（空白文档）</p>') + '</div>';
         });
     }).catch(function (e) { vwFail(seq, body, e); });
   }
@@ -10030,7 +10030,7 @@
         }
       } else {
         srcPwd = String(document.getElementById('bSourcePwd').value || '');
-        if (srcPwd.length < 6) { toast('切回本地账号需要统一初始密码（至少 6 位）'); return; }
+        if (srcPwd.length < 8) { toast('切回本地账号需要统一初始密码（至少 8 位）'); return; }
       }
     }
     if (!Object.keys(basePatch).length && nameTpl == null && !srcOn) {
@@ -10715,7 +10715,7 @@
       /* 远程 → 本地：必须补一个本地初始密码，否则该账号无法再登录 */
       if (wasRemote && !remote) {
         var np = String(document.getElementById('uPwd').value || '');
-        if (np.length < 6) { toast('改为本地账号需要设置初始密码（至少 6 位）'); return; }
+        if (np.length < 8) { toast('改为本地账号需要设置初始密码（至少 8 位）'); return; }
         patch.password = np;
       }
       api('/users/' + encodeURIComponent(target.username), { method: 'PATCH', body: patch })
@@ -10745,7 +10745,7 @@
     var pwd = '';
     if (!remote) {
       pwd = document.getElementById('uPwd').value;
-      if (String(pwd).length < 6) { toast('密码至少 6 位'); return; }
+      if (String(pwd).length < 8) { toast('密码至少 8 位'); return; }
     }
     var mode = document.getElementById('uSeed').value;
     var initDataP;                            /* Promise<初始数据或共享标记 | null>，null 表示已提示并中止 */
@@ -10806,7 +10806,7 @@
   function savePwd() {
     var np = document.getElementById('pwdNew').value;
     var np2 = document.getElementById('pwdNew2').value;
-    if (String(np).length < 6) { toast('新密码至少 6 位'); return; }
+    if (String(np).length < 8) { toast('新密码至少 8 位'); return; }
     if (np !== np2) { toast('两次输入的新密码不一致'); return; }
 
     if (!pwdTargetUser) {
@@ -11314,6 +11314,7 @@
   else boot();
 })();
 </script>
+<script src="assets/sanitize.js?v=1" defer></script>
 <script src="assets/op-tech.js?v=3" defer></script>
 <script src="assets/backup.js?v=1" defer></script>
 

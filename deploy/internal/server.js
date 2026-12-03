@@ -341,6 +341,18 @@ function hashPwd(pwd, salt) {
 function randHex(bytes) { return crypto.randomBytes(bytes).toString('hex'); }
 function newSalt() { return 'S' + randHex(8); }
 function newToken() { return randHex(24); }
+/* 弱口令拦截：只作用于「新建账号」与「修改口令」，存量口令不受影响——
+   否则规则一上线，所有 6 位老口令的账号会当场进不来。
+   长度取 8 位而非 12 位：内网账号多为域账号映射，规则过严会被绕过成贴在显示器上。 */
+const WEAK_PWD = ['12345678', '123456789', '1234567890', '87654321', 'password', 'passw0rd',
+  'admin123', 'admin888', 'zdns1234', 'qwerty123', 'abc12345', '11111111', '00000000',
+  'a1234567', 'iloveyou', '1qaz2wsx', 'qwer1234'];
+function pwdProblem(pwd) {
+  const s = String(pwd == null ? '' : pwd);
+  if (s.length < 8) return '密码至少 8 位';
+  if (WEAK_PWD.indexOf(s.toLowerCase()) >= 0) return '该密码过于常见，请更换一个';
+  return '';
+}
 function nowIso() { return new Date().toISOString(); }
 function normName(v) { return String(v == null ? '' : v).trim().toLowerCase(); }
 function validUsername(u) { return /^[A-Za-z0-9_.-]{3,32}$/.test(u); }
@@ -1594,6 +1606,85 @@ function normSessionMins(v) {
   return Math.min(43200, Math.max(5, n));
 }
 
+/* ---------------- 登录防爆破：账号渐进锁定 + 来源 IP 限流 ----------------
+   为什么放内存：内网单进程单容器，进程重启即清零，攻击者无法重启服务；
+   落库反而要给 users 加列、跑迁移，收益不抵风险。
+   只有「口令不正确」才计数：认证服务连不上（502/503）属于配置故障，
+   若也计数，一次 LDAP 抖动就会把全员锁在门外。
+   账号锁定同时挡住了向 LDAP/RADIUS 的继续尝试，避免把域账号撞到域控锁定。 */
+const LOGIN_FAIL_LIMIT = 5;                  /* 连续失败次数阈值 */
+const LOGIN_FAIL_WINDOW = 15 * 60 * 1000;    /* 失败计数有效窗口 */
+const LOGIN_LOCK_MINUTES = [5, 10, 20, 30];  /* 第 1/2/3/4+ 次触发的锁定时长 */
+const IP_FAIL_LIMIT = 30;                    /* 同一来源 10 分钟内失败上限 */
+const IP_FAIL_WINDOW = 10 * 60 * 1000;
+const IP_BLOCK_MS = 10 * 60 * 1000;
+const GUARD_MAX_KEYS = 5000;                 /* 防随机用户名撑爆内存 */
+
+const loginGuard = new Map();                /* key: 'u:<name>' | 'ip:<addr>' */
+
+function clientIp(req) {
+  let ip = (req.socket && (req.socket.remoteAddress || '')) || '';
+  if (ip.indexOf('::ffff:') === 0) ip = ip.slice(7);
+  if (ip === '::1') ip = '127.0.0.1';
+  return ip || 'unknown';
+}
+/* 剩余锁定毫秒数；0 表示未锁定 */
+function guardWaitMs(key) {
+  const g = loginGuard.get(key);
+  if (!g || !g.until) return 0;
+  const left = g.until - Date.now();
+  if (left > 0) return left;
+  g.until = 0;                               /* 到期自动解锁 */
+  return 0;
+}
+/* 计数窗口是否已过期（过期即重新开窗，避免三天前的 1 次失败永远占着额度） */
+function guardExpired(g, now, windowMs) {
+  return !!g && !g.until && !!g.first && now - g.first > windowMs;
+}
+function guardFail(key, opts) {
+  const now = Date.now();
+  let g = loginGuard.get(key);
+  if (!g || guardExpired(g, now, opts.windowMs)) g = { fails: 0, first: now, until: 0, level: 0 };
+  g.fails++;
+  g.last = now;
+  if (opts.lockMinutes && g.fails >= opts.limit) {
+    const mins = LOGIN_LOCK_MINUTES[Math.min(g.level, LOGIN_LOCK_MINUTES.length - 1)];
+    g.until = now + mins * 60000;
+    g.level++;
+    g.fails = 0;
+    g.first = now;
+    console.warn('[auth] 账号锁定 ' + key.slice(2) + ' ' + mins + ' 分钟（累计第 ' + g.level + ' 次）');
+  } else if (opts.blockMs && g.fails >= opts.limit) {
+    g.until = now + opts.blockMs;
+    g.fails = 0;
+    g.first = now;
+    console.warn('[auth] 来源限流 ' + key.slice(3) + ' ' + Math.round(opts.blockMs / 60000) + ' 分钟');
+  }
+  if (loginGuard.size > GUARD_MAX_KEYS) {
+    /* 超限时按最后活动时间淘汰最旧的一半；O(n) 但极少触发 */
+    const arr = Array.from(loginGuard.entries())
+      .sort(function (a, b) { return (a[1].last || a[1].first || 0) - (b[1].last || b[1].first || 0); });
+    arr.slice(0, Math.floor(arr.length / 2)).forEach(function (p) { loginGuard.delete(p[0]); });
+  }
+  loginGuard.set(key, g);
+  return g;
+}
+function failAccount(name) {
+  return guardFail('u:' + name, { limit: LOGIN_FAIL_LIMIT, windowMs: LOGIN_FAIL_WINDOW, lockMinutes: true });
+}
+function failIp(ip) {
+  return guardFail('ip:' + ip, { limit: IP_FAIL_LIMIT, windowMs: IP_FAIL_WINDOW, blockMs: IP_BLOCK_MS });
+}
+/* 429 + Retry-After：让前端能显示「还有几分钟」，也方便运维排查 */
+function tooMany(res, ms, what) {
+  const secs = Math.max(1, Math.ceil(ms / 1000));
+  res.setHeader('retry-after', String(secs));
+  return sendJson(res, {
+    ok: false,
+    error: '登录尝试过于频繁（' + what + '），请 ' + Math.max(1, Math.ceil(ms / 60000)) + ' 分钟后再试。'
+  }, 429);
+}
+
 function currentUser(req) {
   const raw = req.headers['authorization'] || '';
   const m = /^Bearer\s+(.+)$/i.exec(String(raw).trim());
@@ -2269,6 +2360,12 @@ function serveAttachment(req, res, row) {
     'x-content-type-options': 'nosniff',
     'content-disposition': contentDisposition(inline ? 'inline' : 'attachment', dlName)
   };
+  /* 文本类附件再补一道 CSP：即便浏览器把 .txt 当 HTML 打开，也没有执行面。
+     图片与 PDF 不加——PDF 由浏览器内建阅读器渲染，套 default-src 'none'
+     有概率让阅读器白屏，而它本来也不是 HTML 执行面。 */
+  if (!/^(image\/|application\/pdf)/.test(mime)) {
+    headers['content-security-policy'] = "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'";
+  }
   const inm = req.headers['if-none-match'];
   if (inm && inm.split(',').some(function (v) { return v.trim() === etag; })) {
     res.writeHead(304, headers);
@@ -2744,15 +2841,25 @@ async function handleApi(req, res, url) {
     const username = normName(body.username);
     const password = String(body.password || '');
     if (!username || !password) return bad(res, '请输入用户名与密码。');
+    /* 防爆破：先看来源是否被限流，再看该账号是否在锁定期内。
+       顺序不能反——来源限流是全局兜底，账号锁定只保护单个账号。 */
+    const ip = clientIp(req);
+    const ipLeft = guardWaitMs('ip:' + ip);
+    if (ipLeft) return tooMany(res, ipLeft, '来源地址');
+    const acctLeft = guardWaitMs('u:' + username);
+    if (acctLeft) return tooMany(res, acctLeft, '该账号');
     const u = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
-    /* 账号不存在与密码错误统一提示，避免账号枚举 */
-    if (!u) return bad(res, '用户名或密码不正确。', 401);
+    /* 账号不存在与密码错误统一提示，避免账号枚举；不存在的账号只计来源，不占账号额度 */
+    if (!u) { failIp(ip); return bad(res, '用户名或密码不正确。', 401); }
     /* 口令路径：按绑定表逐个尝试口令型认证源（主源优先）。免认证型绑定不参与
        口令校验，一个可用口令源都没有时给出统一身份入口提示；无绑定 = 本地口令。 */
     const binds = bindingsOf(u.username);
     const pwBinds = binds.filter(function (b) { return !isSsoType(b.type); });
     if (!binds.length) {
-      if (hashPwd(password, u.salt) !== u.hash) return bad(res, '用户名或密码不正确。', 401);
+      if (hashPwd(password, u.salt) !== u.hash) {
+        failAccount(username); failIp(ip);
+        return bad(res, '用户名或密码不正确。', 401);
+      }
     } else {
       /* 远程账号先判停用，避免拿已停用账号去撞认证服务器（可能触发锁定计数） */
       if (u.status !== 'active') return bad(res, '该账号已停用，请联系超级管理员。', 403);
@@ -2775,10 +2882,16 @@ async function handleApi(req, res, url) {
           console.warn('[auth] 远程认证失败 ' + username + ' @' + offline.b.type + ':' + offline.b.host + ' → ' + offline.r.code + ' ' + offline.r.message);
           return bad(res, '认证服务暂时不可用（' + offline.r.message + '），请联系超级管理员。', 502);
         }
+        /* 明确的「口令不对」才计数；上面的 502/503 是配置故障，不能算到用户头上 */
+        failAccount(username); failIp(ip);
         return bad(res, '用户名或密码不正确。', 401);
       }
     }
     if (u.status !== 'active') return bad(res, '该账号已停用，请联系超级管理员。', 403);
+
+    /* 登录成功即清空该账号与来源的失败计数 */
+    loginGuard.delete('u:' + username);
+    loginGuard.delete('ip:' + ip);
 
     const token = newToken();
     /* 远程账号（RADIUS/TACACS+/LDAP）的口令由认证服务器掌管，本系统不存在
@@ -3193,7 +3306,7 @@ async function handleApi(req, res, url) {
   if (p === '/api/auth/password' && method === 'POST') {
     const oldPwd = String(body.oldPassword || '');
     const newPwd = String(body.newPassword || '');
-    if (newPwd.length < 6) return bad(res, '新密码至少 6 位');
+    if (pwdProblem(newPwd)) return bad(res, pwdProblem(newPwd));
     /* 远程账号的口令由 RADIUS / TACACS+ / LDAP 掌管，本系统改不了 */
     if ((me.source || 'local') !== 'local') {
       return bad(res, '该账号使用「' + (AUTH_LABEL[me.source] || me.source) + '」认证，密码请到对应的认证系统修改。', 400);
@@ -3741,7 +3854,7 @@ async function handleApi(req, res, url) {
         salt = legacySalt; hash = legacyHash; mustChange = 0;
       } else {
         const pwd = String(body.password || '');
-        if (pwd.length < 6) return bad(res, '密码至少 6 位');
+        if (pwdProblem(pwd)) return bad(res, pwdProblem(pwd));
         salt = newSalt();
         hash = hashPwd(pwd, salt);
         mustChange = 1;
@@ -3851,7 +3964,7 @@ async function handleApi(req, res, url) {
       }
       /* 从远程改回本地时必须给一个本地口令，否则这个账号将无法登录 */
       const wantsLocalWithoutPwd = source === 'local' && !row.hash && !(body.password && String(body.password).length);
-      if (wantsLocalWithoutPwd) return bad(res, '改为本地账号时需要设置初始密码（至少 6 位）');
+      if (wantsLocalWithoutPwd) return bad(res, '改为本地账号时需要设置初始密码（至少 8 位）');
       if (source !== 'local' && body.password) {
         return bad(res, isSsoType(source)
           ? '该账号使用「' + (AUTH_LABEL[source] || source) + '」免认证登录，不需要在本站设置密码'
@@ -3877,7 +3990,7 @@ async function handleApi(req, res, url) {
       if (nextServers !== null) setBindings(target, nextServers);
       if (body.password != null && String(body.password).length) {
         const np = String(body.password);
-        if (np.length < 6) return bad(res, '密码至少 6 位');
+        if (pwdProblem(np)) return bad(res, pwdProblem(np));
         const salt = newSalt();
         db.prepare('UPDATE users SET salt = ?, hash = ?, must_change = 1 WHERE username = ?')
           .run(salt, hashPwd(np, salt), target);
@@ -4238,20 +4351,56 @@ try {
   console.error('[tls] 证书读取失败，退回 HTTP：' + (e && e.message));
 }
 
+/* ---------------- 安全响应头 ----------------
+   CSP 的首要目的不是挡 XSS（页面有 6 段内联脚本，只能保留 unsafe-inline），
+   而是封住两条低成本攻击：① 被外部站点 iframe 套壳做点击劫持；② 通过 <base>
+   或 object/embed 改写资源基准与执行面。
+   图片与连接放开 https:：高德瓦片域名随版本在 webrd0x/wprd0x.is.autonavi.com
+   之间变动，逐个列举必然漏；图片与请求本来就不是脚本执行面。
+   第三方地图脚本走 /_tmap 代理时原样透传，不套自家策略。 */
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://webapi.amap.com https://map.qq.com",
+  "style-src 'self' 'unsafe-inline' https://webapi.amap.com",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data:",
+  "connect-src 'self' https:",
+  "frame-src 'self' blob:",
+  "media-src 'self' blob:",
+  "worker-src 'self' blob:",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'self'"
+].join('; ');
+
+function securityHeaders(pathname, res) {
+  res.setHeader('x-content-type-options', 'nosniff');
+  res.setHeader('referrer-policy', 'strict-origin-when-cross-origin');
+  res.setHeader('x-frame-options', 'SAMEORIGIN');
+  res.setHeader('permissions-policy', 'geolocation=(), microphone=(), camera=(), payment=(), usb=()');
+  if (pathname.indexOf('/_tmap/') === 0) return;
+  if (pathname === '/api' || pathname.indexOf('/api/') === 0) return;
+  res.setHeader('content-security-policy', CSP);
+}
+
 function handler(req, res) {
   const started = Date.now();
   const url = new URL(req.url, (TLS_ON ? 'https' : 'http') + '://' + (req.headers.host || 'localhost'));
 
   /* 强制 HTTPS（1 年）：TLS 终止在本进程，无需代理头协商 */
   if (TLS_ON) res.setHeader('strict-transport-security', 'max-age=31536000');
+  securityHeaders(url.pathname, res);
 
   res.on('finish', function () {
     const line = req.method + ' ' + url.pathname + ' ' + res.statusCode + ' ' + (Date.now() - started) + 'ms';
     if (res.statusCode >= 400) console.log('[warn] ' + line); else console.log(line);
   });
 
+  /* 只回存活与运行时长：DB 绝对路径属于内部信息，公开探针不应泄露 */
   if (url.pathname === '/healthz') {
-    return sendJson(res, { ok: true, db: DB_FILE, uptime: Math.round(process.uptime()) });
+    return sendJson(res, { ok: true, uptime: Math.round(process.uptime()) });
   }
 
   if (url.pathname === '/_tmap/gljs') {
@@ -4272,7 +4421,9 @@ function handler(req, res) {
   if (url.pathname === '/api' || url.pathname.indexOf('/api/') === 0) {
     return handleApi(req, res, url).catch(function (e) {
       console.error('[error] ' + (e && e.stack ? e.stack : e));
-      if (!res.headersSent) bad(res, '服务器内部错误：' + (e && e.message ? e.message : '未知'), 500);
+      /* 只回固定文案：堆栈与 e.message 里可能带 SQL、绝对路径、表名，属于内部信息。
+         真实原因保留在服务端日志（上一行），排障不受影响。 */
+      if (!res.headersSent) bad(res, '服务器内部错误，请稍后重试；若持续出现请联系管理员。', 500);
       else res.end();
     });
   }

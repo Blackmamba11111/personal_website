@@ -226,7 +226,7 @@ const usersOf = w => JSON.parse(w.localStorage.getItem('inspection_board_users_v
     id('uPwd').value = '123';
     click(w, id('btnSaveUser'));
     check('密码过短被拒绝', usersOf(w).length === 2);
-    check('给出密码长度提示', id('toast').textContent.indexOf('6 位') >= 0, id('toast').textContent);
+    check('给出密码长度提示', id('toast').textContent.indexOf('8 位') >= 0, id('toast').textContent);
 
     /* 正常创建（复制示例数据） */
     id('uPwd').value = 'zhang888';
@@ -879,7 +879,7 @@ const usersOf = w => JSON.parse(w.localStorage.getItem('inspection_board_users_v
       id('uSeed').value === 'copy' && id('uSeedUser').value === 'bb',
       id('uSeed').value + ' / ' + id('uSeedUser').value);
     id('uUsername').value = 'cc01';
-    id('uPwd').value = 'cc88888';
+    id('uPwd').value = 'cc888888';
     click(w, id('btnSaveUser'));
     await tick(60);
     check('复制配置后仅手填用户名即可创建', usersOf(w).some(u => u.username === 'cc01'));
@@ -1093,7 +1093,7 @@ const usersOf = w => JSON.parse(w.localStorage.getItem('inspection_board_users_v
     click(w, id('btnSaveBatchUsers'));
     check('切回本地密码缺失被拦截', id('toast').textContent.indexOf('初始密码') >= 0 &&
       id('maskBatchUser').classList.contains('on'), id('toast').textContent);
-    id('bSourcePwd').value = 'batch66';
+    id('bSourcePwd').value = 'batch6688';
     click(w, id('btnSaveBatchUsers'));
     await tick(80);
     const bbL = usersOf(w).filter(u => u.username === 'bb')[0];
