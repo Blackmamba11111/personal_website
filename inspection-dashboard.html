@@ -997,89 +997,10 @@
     aside{width:100%;flex:0 0 46vh;border-right:0;border-top:1px solid var(--border);}
     .map-wrap{flex:1;min-height:44vh;}
   }
-  /* ==================== 总览页（2026-11-09） ==================== */
 
-  .ov-body{display:flex;flex-direction:column;gap:12px;padding:16px 20px 18px;min-height:100%;height:100%;}
-  .ov-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;}
-  /* KPI：四角定位刻线 + 顶部色标，像仪表上的四块读数窗 */
-  .ov-kpi{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);
-    padding:13px 15px 14px;box-shadow:var(--sh-1);overflow:hidden;
-    transition:border-color var(--dur) var(--ease),box-shadow var(--dur) var(--ease);}
-  .ov-kpi:hover{border-color:#CBD5E4;box-shadow:var(--sh-2);}
-  .ov-kpi::before{content:"";position:absolute;inset:5px;pointer-events:none;opacity:.45;
-    background:
-      linear-gradient(var(--tick),var(--tick)) left top/7px 1px no-repeat,
-      linear-gradient(var(--tick),var(--tick)) left top/1px 7px no-repeat,
-      linear-gradient(var(--tick),var(--tick)) right top/7px 1px no-repeat,
-      linear-gradient(var(--tick),var(--tick)) right top/1px 7px no-repeat,
-      linear-gradient(var(--tick),var(--tick)) left bottom/7px 1px no-repeat,
-      linear-gradient(var(--tick),var(--tick)) left bottom/1px 7px no-repeat,
-      linear-gradient(var(--tick),var(--tick)) right bottom/7px 1px no-repeat,
-      linear-gradient(var(--tick),var(--tick)) right bottom/1px 7px no-repeat;}
-  .ov-kpi::after{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:var(--ink-3);opacity:.3;}
-  .ov-kpi.k-brand::after{background:var(--brand);opacity:1;}
-  .ov-kpi.k-ok::after{background:var(--ok);opacity:1;}
-  .ov-kpi.k-warn::after{background:var(--warn);opacity:1;}
-  .ov-kpi.k-danger::after{background:var(--danger);opacity:1;}
-  .ov-kpi .lab{font-size:10.5px;color:var(--ink-3);display:flex;align-items:center;gap:6px;
-    letter-spacing:.1em;text-transform:uppercase;}
-  .ov-kpi .lab i{width:5px;height:5px;border-radius:1px;background:var(--ink-3);font-style:normal;flex:0 0 5px;}
-  .ov-kpi.k-ok .lab i{background:var(--ok);} .ov-kpi.k-warn .lab i{background:var(--warn);}
-  .ov-kpi.k-danger .lab i{background:var(--danger);} .ov-kpi.k-brand .lab i{background:var(--brand);}
-  .ov-kpi .val{font-family:var(--font-mono);font-size:30px;font-weight:600;letter-spacing:-1.4px;line-height:1.05;
-    margin-top:8px;color:var(--ink);font-variant-numeric:tabular-nums;}
-  .ov-kpi .val em{font-style:normal;font-size:11.5px;font-weight:600;color:var(--ink-3);margin-left:4px;
-    letter-spacing:0;font-family:var(--font-sans);}
-  .ov-kpi.k-ok .val{color:var(--ok-ink);} .ov-kpi.k-warn .val{color:var(--warn-ink);}
-  .ov-kpi.k-danger .val{color:var(--danger-ink);}
-  .ov-kpi .meta{font-size:10.5px;color:var(--ink-3);margin-top:6px;line-height:1.5;
-    letter-spacing:.01em;}
-  .ov-kpi .subbar{display:flex;gap:2px;height:5px;border-radius:1px;overflow:hidden;margin-top:8px;background:var(--surface-3);}
-  .ov-kpi .subbar i{display:block;height:100%;}
-
-  .ov-grid{display:grid;grid-template-columns:1.34fr 1fr;gap:12px;align-items:stretch;}
-  .ov-col{display:flex;flex-direction:column;gap:12px;min-height:0;}
-  .ov-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);
-    box-shadow:var(--sh-1);padding:13px 15px 12px;display:flex;flex-direction:column;min-height:0;}
-  /* 最后一块吃掉剩余高度：页面底部不再留大片灰底，多出来的空间落在卡片内 */
-  .ov-card-fill{flex:1;}
-  .ov-card-hd{display:flex;align-items:baseline;gap:9px;margin-bottom:10px;
-    padding-bottom:8px;border-bottom:1px solid var(--line-2);}
-  .ov-card-hd h3{margin:0;font-size:12px;font-weight:600;color:var(--ink);letter-spacing:.06em;}
-  .ov-card-hd .hint{margin:0;font-size:10px;color:var(--ink-3);font-family:var(--font-mono);letter-spacing:.02em;}
-  .ov-regions{display:flex;flex-direction:column;gap:9px;flex:1;justify-content:space-evenly;}
-  .ov-r-row{display:grid;grid-template-columns:86px 1fr 88px;gap:10px;align-items:center;}
-  .ov-r-name{font-size:11.5px;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-  .ov-r-track{height:8px;border-radius:1px;background:var(--surface-3);overflow:hidden;display:flex;gap:1px;}
-  .ov-r-track i{display:block;height:100%;}
-  .ov-r-num{font-size:10.5px;color:var(--ink-3);text-align:right;font-variant-numeric:tabular-nums;
-    font-family:var(--font-mono);}
-
-  .ov-todo{display:flex;flex-direction:column;flex:1;}
-  .ov-todo-item{display:flex;align-items:center;gap:9px;padding:8px 6px 8px 4px;border-bottom:1px solid var(--line-2);
-    cursor:pointer;background:none;border-left:0;border-right:0;border-top:0;width:100%;text-align:left;
-    border-radius:var(--r-xs);transition:background var(--dur) var(--ease);}
-  .ov-todo-item:last-child{border-bottom:0;}
-  .ov-todo-item:hover{background:var(--surface-2);}
-  .ov-todo-item:hover .ov-t-name{color:var(--brand);}
-  .ov-t-dot{width:5px;height:5px;border-radius:1px;flex:0 0 5px;}
-  .ov-t-name{flex:1;min-width:0;font-size:12px;font-weight:500;color:var(--ink);
-    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-  .ov-t-meta{font-size:10px;color:var(--ink-3);white-space:nowrap;font-family:var(--font-mono);letter-spacing:.02em;}
-
-  .ov-recent{display:grid;grid-template-columns:1fr;gap:0;flex:1;align-content:start;}
-  .ov-rec{display:flex;align-items:center;gap:10px;padding:7px 2px;border-bottom:1px solid var(--line-2);
-    font-size:11.5px;min-width:0;}
-  .ov-rec:last-child{border-bottom:0;}
-  .ov-rec .tag{min-width:34px;text-align:center;flex:0 0 auto;}
-  .ov-rec .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-2);}
-  .ov-rec .d{color:var(--ink-3);font-size:10px;white-space:nowrap;font-variant-numeric:tabular-nums;
-    font-family:var(--font-mono);}
-  .ov-empty{padding:22px 8px;text-align:center;color:var(--ink-3);font-size:11.5px;}
-  @media (max-width:1180px){ .ov-kpis{grid-template-columns:repeat(2,1fr);} }
-  @media (max-width:900px){ .ov-grid{grid-template-columns:1fr;} .ov-recent{grid-template-columns:1fr;} }
 </style>
 <link rel="stylesheet" href="assets/auth.css?v=1">
+<link rel="stylesheet" href="assets/overview.css?v=1">
 </head>
 <body>
 <!-- V2：登录页 -->
@@ -1590,6 +1511,24 @@
     </div>
     <div class="modal-foot">
       <button type="button" class="btn primary" data-close="maskRegion">完成</button>
+    </div>
+  </div>
+</div>
+
+<!-- 总览 KPI 下钻：四张读数窗与达标率色条共用这一个清单 -->
+<div class="mask high" id="maskOvDrill">
+  <div class="modal" style="max-width:720px;">
+    <div class="modal-head">
+      <h3 id="ovdTitle">客户清单</h3>
+      <div class="sub" id="ovdSub">—</div>
+      <button type="button" class="icon-btn" data-close="maskOvDrill" title="关闭">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="ovd-sum" id="ovdSum"></div>
+      <div class="ovd-list" id="ovdList"></div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn" data-close="maskOvDrill">关闭</button>
     </div>
   </div>
 </div>
@@ -6893,33 +6832,85 @@
     var pc = function (n) { return total ? (n / total * 100) : 0; };
     var hasCrm = !!(CRM_DATA && CRM_DATA.matches && Object.keys(CRM_DATA.matches).length);
     box.innerHTML = ''
-      + '<div class="ov-kpi k-brand">'
-      +   '<div class="lab"><i></i>客户总数</div>'
-      +   '<div class="val">' + total + '<em>家</em></div>'
-      +   '<div class="meta">' + DB.regions.length + ' 个区域 · 累计 ' + DB.visits.length + ' 条巡检记录</div>'
-      + '</div>'
-      + '<div class="ov-kpi k-ok">'
-      +   '<div class="lab"><i></i>达标率</div>'
-      +   '<div class="val">' + rate + '<em>%</em></div>'
-      +   '<div class="subbar">'
-      +     '<i style="width:' + pc(ok) + '%;background:var(--ok);"></i>'
-      +     '<i style="width:' + pc(part) + '%;background:var(--warn);"></i>'
-      +     '<i style="width:' + pc(miss) + '%;background:var(--danger);"></i>'
-      +   '</div>'
-      +   '<div class="meta">已达标 ' + ok + ' · 部分 ' + part + ' · 未达标 ' + miss + '</div>'
-      + '</div>'
-      + '<div class="ov-kpi k-warn">'
-      +   '<div class="lab"><i></i>待处理</div>'
-      +   '<div class="val">' + (part + miss) + '<em>家</em></div>'
-      +   '<div class="meta">' + (left >= 0
+      + '<button type="button" class="ov-kpi k-brand" data-ovk="total" title="查看全部客户">'
+      +   '<span class="lab"><i></i>客户总数</span>'
+      +   '<span class="val">' + total + '<em>家</em></span>'
+      +   '<span class="meta">' + DB.regions.length + ' 个区域 · 累计 ' + DB.visits.length + ' 条巡检记录</span>'
+      + '</button>'
+      + '<button type="button" class="ov-kpi k-ok" data-ovk="rate" title="查看达标率明细；点色条可只看某一状态">'
+      +   '<span class="lab"><i></i>达标率</span>'
+      +   '<span class="val">' + rate + '<em>%</em></span>'
+      +   '<span class="subbar">'
+      +     '<i data-ovk="ok" style="width:' + pc(ok) + '%;background:var(--ok);" title="已达标 ' + ok + ' 家"></i>'
+      +     '<i data-ovk="part" style="width:' + pc(part) + '%;background:var(--warn);" title="部分完成 ' + part + ' 家"></i>'
+      +     '<i data-ovk="miss" style="width:' + pc(miss) + '%;background:var(--danger);" title="未达标 ' + miss + ' 家"></i>'
+      +   '</span>'
+      +   '<span class="meta">已达标 ' + ok + ' · 部分 ' + part + ' · 未达标 ' + miss + '</span>'
+      + '</button>'
+      + '<button type="button" class="ov-kpi k-warn" data-ovk="todo" title="查看未达标与部分完成的客户">'
+      +   '<span class="lab"><i></i>待处理</span>'
+      +   '<span class="val">' + (part + miss) + '<em>家</em></span>'
+      +   '<span class="meta">' + (left >= 0
             ? ('距季度结束还有 <b style="color:var(--ink-2);">' + left + '</b> 天')
-            : '该季度已结束，仅作历史查阅') + '</div>'
-      + '</div>'
-      + '<div class="ov-kpi ' + (risk ? 'k-danger' : 'k-ok') + '">'
-      +   '<div class="lab"><i></i>维保风险</div>'
-      +   '<div class="val">' + (hasCrm ? risk : '—') + (hasCrm ? '<em>家</em>' : '') + '</div>'
-      +   '<div class="meta">' + (hasCrm ? '维保已全部/部分到期，需尽快续保' : '暂无 CRM 快照数据') + '</div>'
-      + '</div>';
+            : '该季度已结束，仅作历史查阅') + '</span>'
+      + '</button>'
+      + '<button type="button" class="ov-kpi ' + (risk ? 'k-danger' : 'k-ok') + '" data-ovk="risk" title="查看维保到期或部分到期的客户">'
+      +   '<span class="lab"><i></i>维保风险</span>'
+      +   '<span class="val">' + (hasCrm ? risk : '—') + (hasCrm ? '<em>家</em>' : '') + '</span>'
+      +   '<span class="meta">' + (hasCrm ? '维保已全部/部分到期，需尽快续保' : '暂无 CRM 快照数据') + '</span>'
+      + '</button>';
+  }
+  /* ---------- 总览 KPI 下钻（2026-12-04） ----------
+     四张读数窗整体可点；达标率卡的绿/黄/红三段可分别点。
+     数据全部来自已算好的 statusOf / warrantyBadgeOf，不新增接口。 */
+  var OVD_LABEL = {
+    total: '全部客户', rate: '达标率明细', ok: '已达标客户', part: '部分完成客户',
+    miss: '未达标客户', todo: '待处理客户', risk: '维保风险客户'
+  };
+  function ovDrillRows(kind, qk) {
+    var all = DB.customers.map(function (c) {
+      return { c: c, s: statusOf(c, qk), wb: warrantyBadgeOf(c) };
+    });
+    if (kind === 'ok' || kind === 'part' || kind === 'miss') {
+      return all.filter(function (x) { return x.s.status === kind; });
+    }
+    if (kind === 'todo') return all.filter(function (x) { return x.s.status !== 'ok'; });
+    if (kind === 'risk') return all.filter(function (x) { return x.wb && x.wb.cls !== 'ok'; });
+    return all;
+  }
+  function openOvDrill(kind) {
+    var qk = state.quarter;
+    var rows = ovDrillRows(kind, qk);
+    var rank = { miss: 0, part: 1, ok: 2 };
+    rows.sort(function (a, b) {
+      return (rank[a.s.status] - rank[b.s.status]) || a.c.name.localeCompare(b.c.name, 'zh-CN');
+    });
+    var n = { ok: 0, part: 0, miss: 0 };
+    rows.forEach(function (x) { n[x.s.status] = (n[x.s.status] || 0) + 1; });
+    document.getElementById('ovdTitle').textContent = OVD_LABEL[kind] || '客户清单';
+    document.getElementById('ovdSub').textContent = quarterLabel(qk) + ' · 共 ' + rows.length + ' 家';
+    document.getElementById('ovdSum').innerHTML =
+      '<span>已达标 <b>' + n.ok + '</b></span>'
+      + '<span>部分完成 <b>' + n.part + '</b></span>'
+      + '<span>未达标 <b>' + n.miss + '</b></span>';
+    var list = document.getElementById('ovdList');
+    list.innerHTML = rows.length ? rows.map(function (x) {
+      var st = x.s.status;
+      var tag = st === 'ok' ? 'active' : (st === 'part' ? 'ro' : 'miss');
+      var txt = st === 'ok' ? '已达标' : (st === 'part' ? '部分完成' : '未达标');
+      var prog = x.s.units ? (x.s.units.done + '/' + x.s.units.total + ' 组') : '—';
+      var wb = x.wb
+        ? '<span class="tag ' + (x.wb.cls === 'ok' ? 'active' : 'ro') + '">' + esc(x.wb.text) + '</span>'
+        : '<span class="ovd-meta">无 CRM</span>';
+      return '<button type="button" class="ovd-row" data-ovcid="' + esc(x.c.id) + '">'
+        + '<span><span class="ovd-name">' + esc(x.c.name) + '</span>'
+        + '<span class="ovd-sub">' + esc(regionNameOf(x.c)) + '</span></span>'
+        + '<span class="tag ' + tag + '">' + txt + '</span>'
+        + '<span class="ovd-meta">' + prog + '</span>'
+        + wb
+        + '</button>';
+    }).join('') : '<div class="ov-empty">没有符合条件的客户</div>';
+    openModal('maskOvDrill');
   }
   function renderOvRegions(qk) {
     var box = document.getElementById('ovRegions');
@@ -7591,7 +7582,7 @@
     CUSTS_OPEN = false; CUSTS_SEL = {}; USERS_SEL = {};
     document.getElementById('custsView').classList.remove('on');
     ['maskCust', 'maskDetail', 'maskRegion', 'maskImport', 'maskExport', 'maskConfirm', 'maskRemind',
-      'maskUser', 'maskBatchUser', 'maskPwd', 'maskServer', 'maskViewer'].forEach(function (id) {
+      'maskUser', 'maskBatchUser', 'maskPwd', 'maskServer', 'maskViewer', 'maskOvDrill'].forEach(function (id) {
       var el = document.getElementById(id); if (el) el.classList.remove('on');
     });
     state.selectedId = null;
@@ -11131,6 +11122,26 @@
     Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function (b) {
       b.addEventListener('click', function () { closeModal(b.getAttribute('data-close')); });
     });
+
+    /* 总览 KPI 下钻：卡片整体与达标率色条共用一套委托 */
+    var ovkBox = document.getElementById('ovKpis');
+    if (ovkBox) {
+      ovkBox.addEventListener('click', function (e) {
+        var t = (e.target && e.target.closest) ? e.target.closest('[data-ovk]') : null;
+        if (!t || !ovkBox.contains(t)) return;
+        openOvDrill(t.getAttribute('data-ovk'));
+      });
+    }
+    var ovdBox = document.getElementById('ovdList');
+    if (ovdBox) {
+      ovdBox.addEventListener('click', function (e) {
+        var t = (e.target && e.target.closest) ? e.target.closest('[data-ovcid]') : null;
+        if (!t) return;
+        var cid = t.getAttribute('data-ovcid');
+        closeModal('maskOvDrill');
+        openDetail(cid);
+      });
+    }
 
     document.getElementById('usersTableWrap').addEventListener('click', function (e) {
       /* 表头点击：切换排序列 / 升降序 */

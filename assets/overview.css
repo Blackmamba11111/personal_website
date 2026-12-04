@@ -1,0 +1,102 @@
+/* ==================== 总览页（2026-11-09） ==================== */
+
+.ov-body{display:flex;flex-direction:column;gap:12px;padding:16px 20px 18px;min-height:100%;height:100%;}
+.ov-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;}
+/* KPI：四角定位刻线 + 顶部色标，像仪表上的四块读数窗 */
+.ov-kpi{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);
+  padding:13px 15px 14px;box-shadow:var(--sh-1);overflow:hidden;
+  transition:border-color var(--dur) var(--ease),box-shadow var(--dur) var(--ease);}
+.ov-kpi:hover{border-color:#CBD5E4;box-shadow:var(--sh-2);}
+.ov-kpi::before{content:"";position:absolute;inset:5px;pointer-events:none;opacity:.45;
+  background:
+    linear-gradient(var(--tick),var(--tick)) left top/7px 1px no-repeat,
+    linear-gradient(var(--tick),var(--tick)) left top/1px 7px no-repeat,
+    linear-gradient(var(--tick),var(--tick)) right top/7px 1px no-repeat,
+    linear-gradient(var(--tick),var(--tick)) right top/1px 7px no-repeat,
+    linear-gradient(var(--tick),var(--tick)) left bottom/7px 1px no-repeat,
+    linear-gradient(var(--tick),var(--tick)) left bottom/1px 7px no-repeat,
+    linear-gradient(var(--tick),var(--tick)) right bottom/7px 1px no-repeat,
+    linear-gradient(var(--tick),var(--tick)) right bottom/1px 7px no-repeat;}
+.ov-kpi::after{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:var(--ink-3);opacity:.3;}
+.ov-kpi.k-brand::after{background:var(--brand);opacity:1;}
+.ov-kpi.k-ok::after{background:var(--ok);opacity:1;}
+.ov-kpi.k-warn::after{background:var(--warn);opacity:1;}
+.ov-kpi.k-danger::after{background:var(--danger);opacity:1;}
+.ov-kpi .lab{font-size:10.5px;color:var(--ink-3);display:flex;align-items:center;gap:6px;
+  letter-spacing:.1em;text-transform:uppercase;}
+.ov-kpi .lab i{width:5px;height:5px;border-radius:1px;background:var(--ink-3);font-style:normal;flex:0 0 5px;}
+.ov-kpi.k-ok .lab i{background:var(--ok);} .ov-kpi.k-warn .lab i{background:var(--warn);}
+.ov-kpi.k-danger .lab i{background:var(--danger);} .ov-kpi.k-brand .lab i{background:var(--brand);}
+.ov-kpi .val{font-family:var(--font-mono);font-size:30px;font-weight:600;letter-spacing:-1.4px;line-height:1.05;
+  margin-top:8px;color:var(--ink);font-variant-numeric:tabular-nums;}
+.ov-kpi .val em{font-style:normal;font-size:11.5px;font-weight:600;color:var(--ink-3);margin-left:4px;
+  letter-spacing:0;font-family:var(--font-sans);}
+.ov-kpi.k-ok .val{color:var(--ok-ink);} .ov-kpi.k-warn .val{color:var(--warn-ink);}
+.ov-kpi.k-danger .val{color:var(--danger-ink);}
+.ov-kpi .meta{font-size:10.5px;color:var(--ink-3);margin-top:6px;line-height:1.5;
+  letter-spacing:.01em;}
+.ov-kpi .subbar{display:flex;gap:2px;height:5px;border-radius:1px;overflow:hidden;margin-top:8px;background:var(--surface-3);}
+.ov-kpi .subbar i{display:block;height:100%;}
+
+.ov-grid{display:grid;grid-template-columns:1.34fr 1fr;gap:12px;align-items:stretch;}
+.ov-col{display:flex;flex-direction:column;gap:12px;min-height:0;}
+.ov-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);
+  box-shadow:var(--sh-1);padding:13px 15px 12px;display:flex;flex-direction:column;min-height:0;}
+/* 最后一块吃掉剩余高度：页面底部不再留大片灰底，多出来的空间落在卡片内 */
+.ov-card-fill{flex:1;}
+.ov-card-hd{display:flex;align-items:baseline;gap:9px;margin-bottom:10px;
+  padding-bottom:8px;border-bottom:1px solid var(--line-2);}
+.ov-card-hd h3{margin:0;font-size:12px;font-weight:600;color:var(--ink);letter-spacing:.06em;}
+.ov-card-hd .hint{margin:0;font-size:10px;color:var(--ink-3);font-family:var(--font-mono);letter-spacing:.02em;}
+.ov-regions{display:flex;flex-direction:column;gap:9px;flex:1;justify-content:space-evenly;}
+.ov-r-row{display:grid;grid-template-columns:86px 1fr 88px;gap:10px;align-items:center;}
+.ov-r-name{font-size:11.5px;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.ov-r-track{height:8px;border-radius:1px;background:var(--surface-3);overflow:hidden;display:flex;gap:1px;}
+.ov-r-track i{display:block;height:100%;}
+.ov-r-num{font-size:10.5px;color:var(--ink-3);text-align:right;font-variant-numeric:tabular-nums;
+  font-family:var(--font-mono);}
+
+.ov-todo{display:flex;flex-direction:column;flex:1;}
+.ov-todo-item{display:flex;align-items:center;gap:9px;padding:8px 6px 8px 4px;border-bottom:1px solid var(--line-2);
+  cursor:pointer;background:none;border-left:0;border-right:0;border-top:0;width:100%;text-align:left;
+  border-radius:var(--r-xs);transition:background var(--dur) var(--ease);}
+.ov-todo-item:last-child{border-bottom:0;}
+.ov-todo-item:hover{background:var(--surface-2);}
+.ov-todo-item:hover .ov-t-name{color:var(--brand);}
+.ov-t-dot{width:5px;height:5px;border-radius:1px;flex:0 0 5px;}
+.ov-t-name{flex:1;min-width:0;font-size:12px;font-weight:500;color:var(--ink);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.ov-t-meta{font-size:10px;color:var(--ink-3);white-space:nowrap;font-family:var(--font-mono);letter-spacing:.02em;}
+
+.ov-recent{display:grid;grid-template-columns:1fr;gap:0;flex:1;align-content:start;}
+.ov-rec{display:flex;align-items:center;gap:10px;padding:7px 2px;border-bottom:1px solid var(--line-2);
+  font-size:11.5px;min-width:0;}
+.ov-rec:last-child{border-bottom:0;}
+.ov-rec .tag{min-width:34px;text-align:center;flex:0 0 auto;}
+.ov-rec .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-2);}
+.ov-rec .d{color:var(--ink-3);font-size:10px;white-space:nowrap;font-variant-numeric:tabular-nums;
+  font-family:var(--font-mono);}
+.ov-empty{padding:22px 8px;text-align:center;color:var(--ink-3);font-size:11.5px;}
+@media (max-width:1180px){ .ov-kpis{grid-template-columns:repeat(2,1fr);} }
+@media (max-width:900px){ .ov-grid{grid-template-columns:1fr;} .ov-recent{grid-template-columns:1fr;} }
+
+/* ---- KPI 下钻（2026-12-04）：四张读数窗整体可点，达标率色条分段可点 ---- */
+.ov-kpi{font:inherit;text-align:left;color:inherit;cursor:pointer;-webkit-appearance:none;appearance:none;}
+.ov-kpi:focus-visible{outline:2px solid var(--brand);outline-offset:2px;}
+.ov-kpi .subbar i{cursor:pointer;transition:filter var(--dur) var(--ease);}
+.ov-kpi .subbar i:hover{filter:brightness(1.15);}
+.ovd-list{max-height:min(58vh,480px);overflow:auto;}
+.ovd-row{display:grid;grid-template-columns:minmax(0,1fr) 72px 62px 82px;gap:10px;align-items:center;
+  width:100%;padding:9px 6px;border:0;border-bottom:1px solid var(--line-2);background:none;
+  font:inherit;text-align:left;cursor:pointer;border-radius:var(--r-xs);}
+.ovd-row:last-child{border-bottom:0;}
+.ovd-row:hover{background:var(--surface-2);}
+.ovd-row:hover .ovd-name{color:var(--brand);}
+.ovd-name{display:block;font-size:12.5px;font-weight:500;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.ovd-sub{display:block;font-size:10px;color:var(--ink-3);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.ovd-meta{font-size:10.5px;color:var(--ink-3);font-family:var(--font-mono);text-align:right;white-space:nowrap;}
+.ovd-sum{display:flex;gap:16px;flex-wrap:wrap;font-size:11px;color:var(--ink-2);margin-bottom:8px;
+  padding-bottom:9px;border-bottom:1px solid var(--line);}
+.ovd-sum b{font-family:var(--font-mono);color:var(--ink);}
+/* KPI 由 div 改为 button 后，内部三层仍需块级排布（button 内不能放 div） */
+.ov-kpi .val,.ov-kpi .meta{display:block;}

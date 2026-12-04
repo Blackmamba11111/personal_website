@@ -32,7 +32,8 @@ const SUITES = [
   ['服务端 · Worker 接口（D1 兼容层）', 'test-worker-api.mjs'],
   ['服务端 · 会话超时（滑动过期）', 'test-session.mjs'],
   ['安全 · 响应头与防爆破', 'test-security.js'],
-  ['安全 · 超管解锁登录锁定', 'test-unlock-ui.js']
+  ['安全 · 超管解锁登录锁定', 'test-unlock-ui.js'],
+  ['看板 · 总览 KPI 下钻', 'test-overview-drill.js']
 ];
 
 let failed = 0;
