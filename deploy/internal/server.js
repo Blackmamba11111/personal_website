@@ -942,11 +942,17 @@ function replaceCrmProjects(list) {
   return rows.length;
 }
 
-/* 台账客户名 → CRM 客户名称。命中说明这个名字来自项目名，匹配要走客户名精确。 */
+/* 台账客户名 → CRM 客户名称。命中说明这个名字来自项目名，匹配要走客户名精确。
+   注意先排除「本身就是客户名」的情况：项目名去掉前缀后可能与客户名重名
+   （如项目「技术专用-中信建投证券股份有限公司」），若不加判断，
+   干净客户名会被反查成另一个实体，把两家客户的数据混在一起。 */
 function crmProjectAlias(name) {
   const key = String(name == null ? '' : name).trim();
   if (!key) return '';
   try {
+    /* 这个名字作为 CRM 客户名出现过 → 它就是客户名，原样匹配 */
+    const asCust = db.prepare('SELECT 1 AS x FROM crm_projects WHERE customer = ? LIMIT 1').get(key);
+    if (asCust) return '';
     const r = db.prepare('SELECT customer FROM crm_projects WHERE name = ?').get(key);
     return (r && r.customer) ? String(r.customer) : '';
   } catch (e) { return ''; }
