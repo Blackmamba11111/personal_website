@@ -1000,6 +1000,7 @@
 
 </style>
 <link rel="stylesheet" href="assets/auth.css?v=1">
+<link rel="stylesheet" href="assets/cust-form.css?v=1">
 <link rel="stylesheet" href="assets/overview.css?v=1">
 </head>
 <body>
@@ -1186,7 +1187,12 @@
     <div class="modal-body">
       <div class="field">
         <label>客户名称 <span class="req">*</span></label>
-        <input type="text" id="fName" placeholder="例如：衡水银行总行机房">
+        <div class="name-pick">
+          <input type="text" id="fName" placeholder="输入新名称，或从 CRM 项目名中选择" autocomplete="off"
+                 role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="fNameList">
+          <div class="name-pick-list" id="fNameList" role="listbox" hidden></div>
+        </div>
+        <div class="hint" id="fNameHint">可直接输入新名称；输入关键字可从 CRM 已有项目名中选择</div>
       </div>
       <div class="grid2">
         <div class="field">
@@ -7559,6 +7565,10 @@
     });
   }
 
+  /* 外置脚本桥接：客户名称候选下拉（assets/crm-name-pick.js）需要请求与提示能力。
+     公网版没有 /api/crm/projects，脚本会静默降级为普通输入框。 */
+  window.__namePick = { api: api, toast: toast, esc: esc };
+
   /* 会话失效：清凭据并回到登录界面（避免继续在失效态下操作） */
   function onAuthExpired(msg) {
     clearToken();
@@ -11354,6 +11364,7 @@
 <script src="assets/sanitize.js?v=1" defer></script>
 <script src="assets/op-tech.js?v=3" defer></script>
 <script src="assets/backup.js?v=1" defer></script>
+<script src="assets/crm-name-pick.js?v=1" defer></script>
 
 </body>
 </html>

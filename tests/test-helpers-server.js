@@ -138,6 +138,8 @@ function installApiStub(window, opts) {
     attachments: {},          /* id -> {id,name,mime,size,data(base64),owner} */
     servers: (opts.servers || []).slice(),  /* 认证服务器（远程用户用） */
     crmMatches: opts.crmMatches || {},      /* CRM 快照：{ 客户名: {status, opp, maintenance, warranty} } */
+    crmProjects: opts.crmProjects || [],    /* CRM 项目名候选：[{name, customer, raw}]（客户名下拉用例） */
+    crmProjectsFail: !!opts.crmProjectsFail, /* true = 该接口返回 404（模拟公网 Worker 版） */
     crmProgress: opts.crmProgress || null,  /* 检索进度：{running, stage, done, total, ...}（进度条用例） */
     crmStat: opts.crmStat || null,          /* 区域统计：{regions, cache:{region:{...}}, progress} */
     crmConfig: { loginName: '', password: '', intervalHours: 12 },
@@ -467,8 +469,22 @@ function installApiStub(window, opts) {
       if (auth.role !== 'admin') return bad('仅超级管理员可触发 CRM 检索', 403);
       return ok({ started: true });
     }
-    if (p === '/crm/status' && method === 'GET') {
-      if (auth.role !== 'admin') return bad('仅超级管理员可查看 CRM 匹配状态', 403);
+    /* 客户名候选：按 name / raw 过滤，空关键字只回总数（与真实服务端同口径） */
+    if (p.indexOf('/crm/projects') === 0 && method === 'GET') {
+      if (srv.crmProjectsFail) return bad('接口不存在', 404);   /* 模拟公网版无此接口 */
+      const qs = p.indexOf('?') >= 0 ? p.slice(p.indexOf('?') + 1) : '';
+      let kw = '';
+      qs.split('&').forEach(function (kv) {
+        const i = kv.indexOf('=');
+        if (i > 0 && kv.slice(0, i) === 'q') kw = decodeURIComponent(kv.slice(i + 1));
+      });
+      const all = srv.crmProjects || [];
+      const hit = kw ? all.filter(function (x) {
+        return String(x.name || '').indexOf(kw) >= 0 || String(x.raw || '').indexOf(kw) >= 0;
+      }) : [];
+      return ok({ items: hit.slice(0, 30), total: all.length, q: kw });
+    }
+    if (p === '/crm/status' && method === 'GET') {      if (auth.role !== 'admin') return bad('仅超级管理员可查看 CRM 匹配状态', 403);
       return ok({ lastSyncAt: '', lastResult: null, running: !!(srv.crmProgress && srv.crmProgress.running),
         progress: srv.crmProgress || null, items: [] });
     }

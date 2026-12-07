@@ -885,6 +885,11 @@ export async function runCrmSync(opts, deps) {
   const sleep = (deps && deps.sleep) || function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   const onMatch = (opts && opts.onMatch) || function () {};
   const onProgress = (opts && opts.onProgress) || function () {};
+  /* 客户名 → 匹配用名。台账客户名允许直接写 CRM 项目名（如「衡水银行集团GSLB一期」），
+     调用方通过 crm_projects 反查回 CRM「客户名称」，才能命中该客户全部商机。
+     不传则原样使用，公网行为不变。 */
+  const resolveName = (opts && typeof opts.resolveName === 'function')
+    ? opts.resolveName : function (n) { return n; };
   const totalCustomers = opts.customerNames.length;
   /* 进度上报（2026-11-06）：文案统一在此补齐，回调异常不得中断检索 */
   async function report(p) {
@@ -931,6 +936,12 @@ export async function runCrmSync(opts, deps) {
   const translated = fr.translated ? fr.records : fr.records.map(function (rec) { return translateRecord(rec, labels); });
   log('crm: 商机共 ' + translated.length + ' 条，待匹配客户 ' + opts.customerNames.length + ' 个');
 
+  /* 全量商机交给调用方（内网落 crm_projects 供新建客户选名）。
+     公网 Worker 不传该回调，行为不变；回调失败只记日志，不影响匹配。 */
+  if (typeof opts.onOpps === 'function') {
+    try { await opts.onOpps(translated); } catch (e) { log('crm: 项目名清单处理失败 ' + (e && e.message)); }
+  }
+
   const stats = { matched: 0, missed: 0, failed: 0, total: totalCustomers };
   await report({ stage: 'match', done: 0, oppCount: translated.length });
   for (let i = 0; i < opts.customerNames.length; i++) {
@@ -939,7 +950,11 @@ export async function runCrmSync(opts, deps) {
       stage: 'match', done: i, current: cname, oppCount: translated.length,
       matched: stats.matched, missed: stats.missed, failed: stats.failed
     });
-    const m = matchForCustomer(cname, translated);
+    /* 客户名可能是 CRM 项目名，先经调用方对齐成 CRM「客户名称」再匹配；
+       对齐失败或未配置时退回原名，与旧行为一致 */
+    let matchName = cname;
+    try { matchName = resolveName(cname) || cname; } catch (e) { matchName = cname; }
+    const m = matchForCustomer(matchName, translated);
     if (m.status !== 'ok') {
       stats.missed++;
       await onMatch(cname, { status: 'miss' });

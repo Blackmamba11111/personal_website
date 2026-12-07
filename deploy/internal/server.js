@@ -276,6 +276,18 @@ CREATE TABLE IF NOT EXISTS crm_stat (
   updated_at  TEXT NOT NULL,
   data        TEXT NOT NULL DEFAULT '{}'
 );
+/* CRM 项目名清单（2026-12-07）：新建客户时的名称候选。
+   name = 项目名称去掉「技术专用-」前缀，就是台账里可选的客户名；
+   customer = 该商机的 CRM「客户名称」，匹配时用它反查，
+   使客户名写成项目名（如「衡水银行集团GSLB一期」）仍能命中该客户全部商机。
+   每次 CRM 同步整体替换，不保留历史。 */
+CREATE TABLE IF NOT EXISTS crm_projects (
+  name        TEXT PRIMARY KEY,
+  customer    TEXT NOT NULL DEFAULT '',
+  raw         TEXT NOT NULL DEFAULT '',
+  updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_crm_projects_customer ON crm_projects(customer);
 `);
 
 /* 老库补列：attachments.ext（存盘真实扩展名）。SQLite 无 ADD COLUMN IF NOT EXISTS，先查 pragma */
@@ -895,6 +907,51 @@ function collectCustomerNames() {
   return Object.keys(names);
 }
 
+/* ---------------- CRM 项目名清单（新建客户时的名称候选，2026-12-07） ----------------
+   CRM 用「技术专用-」前缀标记技术支持项目，台账客户名不需要这个前缀，
+   所以候选名一律去掉它。原始项目名保留在 raw 里，只用于展示区分。 */
+function stripTechPrefix(s) {
+  return String(s == null ? '' : s).replace(/^技术专用\s*[-－—]\s*/, '').trim();
+}
+
+/* 整体替换清单：同步成功才写，避免一轮失败把旧候选清空。
+   16778 条商机去重后一般几千条，事务内批量插入，约几十毫秒。 */
+function replaceCrmProjects(list) {
+  const at = nowIso();
+  const rows = [];
+  const seen = {};
+  (list || []).forEach(function (t) {
+    const f = (t && t.f) || {};
+    const raw = String(f['项目名称'] || '').trim();
+    if (!raw) return;
+    const name = stripTechPrefix(raw);
+    if (!name || seen[name]) return;
+    seen[name] = true;
+    rows.push({ name: name, customer: String(f['客户名称'] || '').trim(), raw: raw });
+  });
+  db.exec('BEGIN');
+  try {
+    db.prepare('DELETE FROM crm_projects').run();
+    const ins = db.prepare('INSERT OR REPLACE INTO crm_projects (name, customer, raw, updated_at) VALUES (?, ?, ?, ?)');
+    rows.forEach(function (r) { ins.run(r.name, r.customer, r.raw, at); });
+    db.exec('COMMIT');
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch (e2) { /* 回滚失败也要把原异常抛出去 */ }
+    throw e;
+  }
+  return rows.length;
+}
+
+/* 台账客户名 → CRM 客户名称。命中说明这个名字来自项目名，匹配要走客户名精确。 */
+function crmProjectAlias(name) {
+  const key = String(name == null ? '' : name).trim();
+  if (!key) return '';
+  try {
+    const r = db.prepare('SELECT customer FROM crm_projects WHERE name = ?').get(key);
+    return (r && r.customer) ? String(r.customer) : '';
+  } catch (e) { return ''; }
+}
+
 function upsertCrmMatch(name, r) {
   const at = nowIso();
   if (r.status !== 'ok') {
@@ -974,7 +1031,14 @@ async function doCrmSync(reason) {
       password: cfg.password,
       customerNames: names,
       onMatch: upsertCrmMatch,
-      onProgress: crmProgressPatch
+      onProgress: crmProgressPatch,
+      /* 全量商机 → 名称候选表；必须在匹配循环前落库，resolveName 才能查到 */
+      onOpps: function (list) {
+        const n = replaceCrmProjects(list);
+        console.log('[crm] 项目名清单已更新：' + n + ' 条');
+      },
+      /* 客户名写成项目名时，反查 CRM 客户名称，匹配仍走一级精确 */
+      resolveName: crmProjectAlias
     }, { fetchImpl: fetch, log: function (m) { console.log('[crm] ' + m); } });
   } catch (e) {
     outcome = { ok: false, code: 'exception', message: '同步异常：' + (e && e.message) };
@@ -3718,6 +3782,24 @@ async function handleApi(req, res, url) {
       })
     });
   }
+  /* 客户名称候选：CRM 项目名去掉「技术专用-」前缀（2026-12-07）。
+     只回名字与对应 CRM 客户名，不含维保 / 销售等业务信息，登录用户均可查；
+     空关键字只回总数，避免一次把上万条全下发。 */
+  if (p === '/api/crm/projects' && method === 'GET') {
+    const q = String(url.searchParams.get('q') || '').trim();
+    const limit = Math.max(1, Math.min(50, parseInt(url.searchParams.get('limit'), 10) || 30));
+    const total = db.prepare('SELECT COUNT(*) AS n FROM crm_projects').get().n;
+    if (!q) {
+      const at = db.prepare('SELECT MAX(updated_at) AS t FROM crm_projects').get().t || '';
+      return ok(res, { items: [], total: total, updatedAt: at });
+    }
+    /* 用户可能照着 CRM 原文敲「技术专用-xxx」，raw 也要参与匹配 */
+    const like = '%' + q.replace(/[\\%_]/g, function (m) { return '\\' + m; }) + '%';
+    const rows = db.prepare(
+      "SELECT name, customer, raw FROM crm_projects WHERE name LIKE ? ESCAPE '\\' OR raw LIKE ? ESCAPE '\\' ORDER BY name LIMIT ?"
+    ).all(like, like, limit);
+    return ok(res, { items: rows, total: total, q: q });
+  }
   if (p === '/api/crm/data' && method === 'GET') {
     /* 普通用户读 CRM 快照：只返回自己台账里的客户。
        crm_visible 只管「非我负责的现网信息」；「我负责的项目」（维护人A = 本人中文名）
@@ -4466,6 +4548,33 @@ function handler(req, res) {
 const server = TLS_ON ? https.createServer(tlsOpts, handler) : http.createServer(handler);
 server.keepAliveTimeout = 65000;
 server.headersTimeout = 70000;
+
+/* 首启预填候选名：crm_projects 为空但已有匹配快照时，从快照回填。
+   新部署后不必等下一轮 CRM 同步就能在下拉里选到名字；
+   下次同步会整体替换成全量清单，这里只是过渡。 */
+function seedCrmProjects() {
+  try {
+    if (db.prepare('SELECT COUNT(*) AS n FROM crm_projects').get().n) return 0;
+    const list = [];
+    db.prepare("SELECT data FROM crm_matches WHERE status = 'ok'").all().forEach(function (r) {
+      let d = {};
+      try { d = JSON.parse(r.data || '{}') || {}; } catch (e) { return; }
+      const cust = String((d.opp && d.opp['客户名称']) || '').trim();
+      (d.projects || []).forEach(function (pj) {
+        const pn = String((pj && pj.name) || '').trim();
+        if (pn) list.push({ f: { '项目名称': pn, '客户名称': cust } });
+      });
+    });
+    if (!list.length) return 0;
+    const n = replaceCrmProjects(list);
+    console.log('[crm] 候选名已从匹配快照预填 ' + n + ' 条（下次同步替换为全量）');
+    return n;
+  } catch (e) {
+    console.warn('[crm] 候选名预填失败：' + (e && e.message));
+    return 0;
+  }
+}
+seedCrmProjects();
 
 server.listen(PORT, '0.0.0.0', function () {
   console.log('巡检台账服务已启动: ' + (TLS_ON ? 'https' : 'http') + '://0.0.0.0:' + PORT +

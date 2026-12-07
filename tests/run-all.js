@@ -33,7 +33,8 @@ const SUITES = [
   ['服务端 · 会话超时（滑动过期）', 'test-session.mjs'],
   ['安全 · 响应头与防爆破', 'test-security.js'],
   ['安全 · 超管解锁登录锁定', 'test-unlock-ui.js'],
-  ['看板 · 总览 KPI 下钻', 'test-overview-drill.js']
+  ['看板 · 总览 KPI 下钻', 'test-overview-drill.js'],
+  ['看板 · 客户名 CRM 候选下拉', 'test-crm-name-pick.js']
 ];
 
 let failed = 0;

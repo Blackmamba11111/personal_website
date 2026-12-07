@@ -763,5 +763,96 @@ void KEY_BYTES;
     r6.ok === false && r6.cancelled === true && /已停止/.test(r6.message), JSON.stringify(r6));
 }
 
+/* ---------------- 12. 项目名清单与名称对齐（2026-12-07） ----------------
+   台账客户名允许直接写 CRM 项目名（去掉「技术专用-」前缀）。
+   这类名字在一级匹配里必然失败，必须靠 resolveName 反查回 CRM「客户名称」，
+   否则会降级到二级（只命中它自己那一个项目）甚至完全 miss。 */
+{
+  const { publicKey: pk3 } = crypto.generateKeyPairSync('rsa', { modulusLength: 1024 });
+  const pub3 = pk3.export({ type: 'spki', format: 'der' }).toString('base64');
+  const opps3 = [
+    { id: 301, opportunityName: '技术专用-衡水银行集团GSLB一期', accountId: { name: '衡水银行集团' }, customItem101__c: '潘超', updatedAt: '2026-11-05' },
+    { id: 302, opportunityName: '技术专用-衡水银行集团GSLB二期', accountId: { name: '衡水银行集团' }, customItem101__c: '潘超', updatedAt: '2026-11-06' }
+  ];
+  const fetch3 = async (url, init) => {
+    const u = String(url);
+    if (u.indexOf('/auc/passport/password-key') >= 0) return json({ scode: '200', result: pub3 });
+    if (u.indexOf('/auc/login') >= 0) return new Response('', { status: 302, headers: { location: XSY_HOSTS.crm + '/cb' } });
+    if (u.indexOf('/cb') >= 0) return new Response('ok', { status: 200, headers: { 'set-cookie': 'JSESSIONID=zzz; Path=/' } });
+    if (u.indexOf('/neoui/table/initData1') >= 0) {
+      return json({ data: { items: [
+        { apiKey: 'opportunityName', label: '项目名称' },
+        { apiKey: 'accountId', label: '客户名称' },
+        { apiKey: 'customItem101__c', label: '维护人A' }
+      ] } });
+    }
+    if (u.indexOf('/neoui/table/search') >= 0) {
+      const b = JSON.parse(String((init && init.body) || '{}'));
+      const pn = (b.page && b.page.pageNo) || 1;
+      return json({ data: { records: pn === 1 ? opps3 : [] } });
+    }
+    if (u.indexOf('/neobi/v2.0/query/query') >= 0) return json({ data: { grid: [] } });
+    return json({}, 404);
+  };
+
+  /* 12.1 客户名 = 项目名（去前缀），配合 resolveName 反查客户名 */
+  const got3 = {};
+  let oppList = null;
+  const r3 = await runCrmSync({
+    loginName: 'a', password: 'b',
+    customerNames: ['衡水银行集团GSLB一期'],
+    onMatch: (n, res) => { got3[n] = res; },
+    onOpps: (list) => { oppList = list; },
+    resolveName: (n) => (n === '衡水银行集团GSLB一期' ? '衡水银行集团' : n)
+  }, { fetchImpl: fetch3, sleep: async () => {} });
+
+  check('onOpps 收到全量商机（供落库候选名）', !!oppList && oppList.length === 2,
+    String(oppList && oppList.length));
+  check('对齐后按 CRM 客户名走一级精确匹配',
+    !!got3['衡水银行集团GSLB一期'] && got3['衡水银行集团GSLB一期'].level === 1,
+    JSON.stringify(got3['衡水银行集团GSLB一期'] && got3['衡水银行集团GSLB一期'].level));
+  check('对齐后命中该客户全部 2 个商机（不再只命中同名那一个）',
+    !!got3['衡水银行集团GSLB一期'] && got3['衡水银行集团GSLB一期'].projects.length === 2,
+    JSON.stringify(got3['衡水银行集团GSLB一期'] && got3['衡水银行集团GSLB一期'].projects.map(p => p.name)));
+  check('回调键仍是台账客户名（前端按客户名取快照）', !!got3['衡水银行集团GSLB一期']);
+  check('对齐不改变整体命中统计', r3.ok && r3.stats.matched === 1, JSON.stringify(r3.stats));
+
+  /* 12.2 不传 resolveName：同一名字降级为二级，只命中同名项目 */
+  const got4 = {};
+  await runCrmSync({
+    loginName: 'a', password: 'b',
+    customerNames: ['衡水银行集团GSLB一期'],
+    onMatch: (n, res) => { got4[n] = res; }
+  }, { fetchImpl: fetch3, sleep: async () => {} });
+  check('不对齐时降为二级匹配（证明对齐确实生效）',
+    !!got4['衡水银行集团GSLB一期'] && got4['衡水银行集团GSLB一期'].level === 2,
+    JSON.stringify(got4['衡水银行集团GSLB一期'] && got4['衡水银行集团GSLB一期'].level));
+  check('不对齐时只命中同名那 1 个项目（会漏掉二期）',
+    !!got4['衡水银行集团GSLB一期'] && got4['衡水银行集团GSLB一期'].projects.length === 1,
+    String(got4['衡水银行集团GSLB一期'] && got4['衡水银行集团GSLB一期'].projects.length));
+
+  /* 12.3 resolveName 抛异常时退回原名，不得中断同步 */
+  const got5 = {};
+  const r5 = await runCrmSync({
+    loginName: 'a', password: 'b',
+    customerNames: ['衡水银行集团GSLB一期'],
+    onMatch: (n, res) => { got5[n] = res; },
+    resolveName: () => { throw new Error('db locked'); }
+  }, { fetchImpl: fetch3, sleep: async () => {} });
+  check('resolveName 异常时同步不中断，退回原名匹配',
+    r5.ok === true && !!got5['衡水银行集团GSLB一期'], JSON.stringify(r5 && r5.stats));
+
+  /* 12.4 onOpps 抛异常只记日志，匹配照常完成 */
+  const got6 = {};
+  const r6b = await runCrmSync({
+    loginName: 'a', password: 'b',
+    customerNames: ['衡水银行集团GSLB一期'],
+    onMatch: (n, res) => { got6[n] = res; },
+    onOpps: () => { throw new Error('disk full'); }
+  }, { fetchImpl: fetch3, sleep: async () => {} });
+  check('onOpps 异常不影响匹配结果',
+    r6b.ok === true && r6b.stats.matched === 1, JSON.stringify(r6b && r6b.stats));
+}
+
 console.log('<<通过 ' + pass + ' / 共 ' + (pass + fail) + '>>');
 process.exit(fail ? 1 : 0);

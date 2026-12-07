@@ -1,0 +1,55 @@
+/* 客户名称候选下拉（2026-12-07）
+ *
+ * 候选来自 CRM 项目名（去掉「技术专用-」前缀）。输入框仍可自由输入，
+ * 下拉只是辅助——客户名是 CRM / 运营中心匹配的唯一键，手打错一个字就匹配不上。
+ *
+ * 独立成文件：主页面（inspection-dashboard.html）有 614400 B 体积守卫，
+ * 余量只剩 4 KB 左右，这段样式必须外置。
+ * 色值一律走看板「精密仪表」令牌，不新增硬编码颜色。
+ */
+
+.name-pick{position:relative;}
+
+/* 必须 fixed：.drawer 是 overflow:hidden、.modal-body 是 overflow-y:auto，
+   absolute 定位的面板会被容器裁掉（实测第三条候选直接被切）。
+   位置与宽度由脚本按输入框的 getBoundingClientRect 实时计算。 */
+.name-pick-list{
+  position:fixed; z-index:120; left:0; top:0; width:240px;
+  max-height:252px; overflow:auto; padding:4px;
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:var(--r-sm);
+  box-shadow:var(--sh-3);
+}
+
+.name-pick-list[hidden]{display:none;}
+
+.np-item{
+  display:block; width:100%; text-align:left; font:inherit; cursor:pointer;
+  border:0; background:none; padding:7px 9px; border-radius:var(--r-xs);
+}
+
+.np-item:hover,
+.np-item.on{background:var(--surface-2);}
+
+/* 键盘选中用左侧信号条，比整行反色更克制，也不与 hover 抢眼 */
+.np-item.on{box-shadow:inset 2px 0 0 var(--brand);}
+
+.np-name{
+  display:block; font-size:12.5px; line-height:1.45; color:var(--ink);
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+
+.np-sub{
+  display:block; font-size:10.5px; line-height:1.4; color:var(--ink-3);
+  margin-top:1px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+
+.np-name b{color:var(--brand); font-weight:600;}
+
+.np-tip{padding:9px; font-size:11px; line-height:1.6; color:var(--ink-3);}
+.np-tip em{font-style:normal; color:var(--ink-2);}
+
+@media (max-width:560px){
+  .name-pick-list{max-height:196px;}
+}
