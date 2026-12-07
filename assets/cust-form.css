@@ -16,6 +16,8 @@
 .name-pick-list{
   position:fixed; z-index:120; left:0; top:0; width:240px;
   max-height:252px; overflow:auto; padding:4px;
+  /* 滚轮翻到列表尽头时别把页面带着滚（页面一滚面板就要重定位，看起来像「跳一下」） */
+  overscroll-behavior:contain;
   background:var(--surface);
   border:1px solid var(--line);
   border-radius:var(--r-sm);

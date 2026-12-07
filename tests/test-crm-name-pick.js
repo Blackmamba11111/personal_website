@@ -154,6 +154,86 @@ function key(w, el, k) {
   check('清单为空时提示「尚未同步」而不是「搜不到」',
     /尚未同步/.test(l3.textContent) && !/中没有匹配/.test(l3.textContent), l3.textContent.slice(0, 90));
 
+  /* ---------- 交互回归（2026-12-07 实测反馈：只闪一下 / 滚轮一滚就没 / 接着敲也没了） ---------- */
+  const dom4 = makeDom({
+    sessionUser: 'admin',
+    data: { admin: JSON.parse(JSON.stringify(DATA)) },
+    crmProjects: PROJECTS,
+    errors,
+    installGlobals: function (w) { installTMap(w); }
+  });
+  const w4 = dom4.window, d4 = w4.document;
+  await tick(420);
+  w4.eval(PICK_JS);
+  const f4 = d4.getElementById('fName');
+  const l4 = d4.getElementById('fNameList');
+
+  typeInto(w4, f4, '衡水');
+  await tick(420);
+  check('回归：首次检索能弹出', l4.hidden === false && l4.querySelectorAll('.np-item').length === 2);
+
+  /* 1) 滚轮翻候选：列表自己的 scroll 不能把面板关掉 */
+  l4.dispatchEvent(new w4.Event('scroll'));
+  await tick(30);
+  check('回归：列表内部滚动（滚轮翻候选）不关面板', l4.hidden === false);
+  check('回归：内部滚动后候选仍在', l4.querySelectorAll('.np-item').length === 2);
+
+  /* 2) 抽屉表单滚动：面板跟着输入框走，不是直接收起 */
+  const body4 = d4.querySelector('#maskCust .modal-body');
+  body4.dispatchEvent(new w4.Event('scroll'));
+  await tick(40);
+  check('回归：外部滚动面板跟随、不收起', l4.hidden === false);
+
+  /* 3) 清空再重敲同一个关键词：不能因为「上次查过」就短路 */
+  typeInto(w4, f4, '');
+  await tick(60);
+  check('回归：清空即收起', l4.hidden === true);
+  typeInto(w4, f4, '衡水');
+  await tick(420);
+  check('回归：重敲同一关键词仍能弹出（清空已复位）', l4.hidden === false);
+
+  /* 4) 选中后不应再自动弹一次（pick 触发的 input 事件被忽略） */
+  key(w4, f4, 'ArrowDown');
+  key(w4, f4, 'Enter');
+  await tick(500);
+  check('回归：选中填入后面板保持关闭（不会因回填再弹）', l4.hidden === true);
+  check('回归：选中值正确', f4.value === '衡水银行集团GSLB一期', f4.value);
+
+  /* 5) 一次 5xx 失败后仍可重试（以前任何失败都永久 disabled） */
+  const origApi = w4.__namePick.api;
+  let failedOnce = false;
+  w4.__namePick.api = function (p) {
+    if (!failedOnce && String(p).indexOf('/crm/projects') >= 0) {
+      failedOnce = true;
+      return Promise.resolve({ ok: false, status: 500, error: 'boom' });
+    }
+    return origApi(p);
+  };
+  typeInto(w4, f4, '建设');
+  await tick(420);
+  check('回归：单次 5xx 不弹面板', l4.hidden === true);
+  check('回归：单次 5xx 不永久降级', w4.__crmNamePick.disabled() === false);
+  typeInto(w4, f4, '建设银行');
+  await tick(420);
+  check('回归：失败后再输入仍能正常弹出', l4.hidden === false && !!l4.querySelector('.np-item'));
+  w4.__namePick.api = origApi;
+
+  /* 6) 中文输入法：组词期间不检索、不吞方向键 */
+  typeInto(w4, f4, '');
+  await tick(60);
+  f4.dispatchEvent(new w4.Event('compositionstart'));
+  f4.value = 'hengshui';
+  f4.dispatchEvent(new w4.Event('input'));
+  await tick(420);
+  check('回归：拼音组词期间不发检索、不弹面板', l4.hidden === true);
+  const composingKey = new w4.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true, isComposing: true });
+  f4.dispatchEvent(composingKey);
+  check('回归：组词中的方向键不被拦截', composingKey.defaultPrevented === false);
+  f4.value = '衡水';
+  f4.dispatchEvent(new w4.Event('compositionend'));
+  await tick(300);
+  check('回归：上屏后正常检索', l4.hidden === false && l4.querySelectorAll('.np-item').length === 2);
+
   /* ---------- 汇总 ---------- */
   let pass = 0, fail = 0;
   results.forEach(r => { if (r[0] === 'PASS') pass++; else { fail++; console.log('  ✗ ' + r[1] + (r[2] ? '  → ' + r[2] : '')); } });
