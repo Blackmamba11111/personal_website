@@ -153,8 +153,9 @@ const llmServer = http.createServer(function (rq, rs) {
       provs.map(p => p.id).join(','));
     const dsk = provs.filter(p => p.id === 'deepseek')[0] || {};
     check('服务商带 Base URL / 内置模型 / 文档与 Key 入口',
-      /^https:\/\/api\.deepseek\.com\/v1$/.test(dsk.baseUrl || '') &&
-      (dsk.models || []).indexOf('deepseek-chat') >= 0 && !!dsk.docs && !!dsk.keyUrl,
+      /^https:\/\/api\.deepseek\.com$/.test(dsk.baseUrl || '') &&
+      (dsk.models || []).indexOf('deepseek-v4-pro') >= 0 && (dsk.models || []).indexOf('deepseek-flash') >= 0 &&
+      !!dsk.docs && !!dsk.keyUrl,
       JSON.stringify(dsk).slice(0, 160));
     const gem = provs.filter(p => p.id === 'gemini')[0] || {};
     check('Gemini 预置 OpenAI 兼容 Base URL 与模型', /\/v1beta\/openai$/.test(gem.baseUrl || '') && (gem.models || []).length >= 2,
@@ -186,6 +187,15 @@ const llmServer = http.createServer(function (rq, rs) {
     check('保存服务商标识', putProv.json && putProv.json.ok && putProv.json.data.provider === 'deepseek', putProv.text.slice(0, 120));
     const badProv = await req('PUT', '/api/ai/config', { provider: 'nope' }, token);
     check('未知服务商被拒绝 400', badProv.status === 400, badProv.status);
+
+    /* Anthropic Claude 5 系已移除 temperature 参数，传了会 400：本系统应自动省略 */
+    await req('PUT', '/api/ai/config', { provider: 'anthropic' }, token);
+    llm.reqs.length = 0;
+    const tstA = await req('POST', '/api/ai/test', {}, token);
+    const rA = llm.reqs[0];
+    check('Anthropic 服务商请求不携带 temperature',
+      tstA.json && tstA.json.ok && !!rA && !('temperature' in rA.body), rA && JSON.stringify(rA.body).slice(0, 120));
+    await req('PUT', '/api/ai/config', { provider: 'deepseek' }, token);
 
     /* ---------- 3. 测试连接 ---------- */
     llm.reqs.length = 0;

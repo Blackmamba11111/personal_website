@@ -148,10 +148,10 @@ function installApiStub(window, opts) {
     ai: {
       config: { baseUrl: '', apiKey: '', model: '', provider: '', models: {}, temperature: 0.3, maxTokens: 2048, timeoutSec: 120 },
       providers: [
-        { id: 'deepseek', name: 'DeepSeek 深度求索', baseUrl: 'https://api.deepseek.com/v1', models: ['deepseek-chat', 'deepseek-reasoner'], defaultModel: 'deepseek-chat', builtinCount: 2, fetchedCount: 0, fetchedAt: '', docs: 'https://api-docs.deepseek.com/zh-cn/', keyUrl: 'https://platform.deepseek.com/api_keys', note: 'mock 预置服务商' },
+        { id: 'deepseek', name: 'DeepSeek 深度求索', baseUrl: 'https://api.deepseek.com', models: ['deepseek-v4-pro', 'deepseek-flash'], defaultModel: 'deepseek-v4-pro', builtinCount: 2, fetchedCount: 0, fetchedAt: '', docs: 'https://api-docs.deepseek.com/zh-cn/', keyUrl: 'https://platform.deepseek.com/api_keys', note: 'mock 预置服务商' },
         { id: 'custom', name: '自定义（OpenAI 兼容）', baseUrl: '', models: [], defaultModel: '', builtinCount: 0, fetchedCount: 0, fetchedAt: '', docs: '', keyUrl: '', note: 'mock 自定义' }
       ],
-      syncModels: ['deepseek-chat', 'deepseek-reasoner', 'deepseek-v3-latest'], syncFail: false,
+      syncModels: ['deepseek-v4-pro', 'deepseek-flash', 'deepseek-v3-latest'], syncFail: false,
       prompts: [{
         id: 'pdefault', name: '通用巡检分析（预置）', isDefault: true, updatedAt: '2026-12-25T09:00:00.000Z', updatedBy: 'system',
         content: '你是巡检分析顾问。客户名称：{{customer_name}}，所属区域：{{region}}。依据客户现网信息、巡检登记信息与附件清单撰写报告。'

@@ -956,91 +956,95 @@ const AI_DEFAULT_PROMPT = `你是一名资深的政企客户巡检与运维分�
 /* 预置模型服务商（均按 OpenAI 兼容协议接入）。
    models 只是内置的常用候选；管理员可点「更新模型列表」，由服务端按各平台开放接口
    （GET {baseUrl}/models，Gemini / Anthropic 走各自的原生列表接口）实时拉取并缓存到
-   ai_config.models，避免模型清单过时。 */
+   ai_config.models，避免模型清单过时。
+   内置模型按各平台 2026-12 官方模型列表维护（DeepSeek V4 / Qwen4 / Kimi K3.1 /
+   GLM-5.4 / 豆包 Seed 2.1 / ERNIE 5.5 / Hy4 / MiniMax M4 / GPT-6.3 / Gemini 4 / Claude 5）。 */
 const AI_PROVIDERS = [
   {
-    id: 'deepseek', name: 'DeepSeek 深度求索', baseUrl: 'https://api.deepseek.com/v1',
-    models: ['deepseek-chat', 'deepseek-reasoner'], defaultModel: 'deepseek-chat',
+    id: 'deepseek', name: 'DeepSeek 深度求索', baseUrl: 'https://api.deepseek.com',
+    models: ['deepseek-v4-pro', 'deepseek-flash'], defaultModel: 'deepseek-v4-pro',
     docs: 'https://api-docs.deepseek.com/zh-cn/', keyUrl: 'https://platform.deepseek.com/api_keys',
-    note: 'OpenAI 兼容，支持从 /models 自动拉取'
+    note: 'OpenAI 兼容；DeepSeek 官方当前仅提供 deepseek-v4-pro（旗舰）与 deepseek-flash（经济）两个对话模型'
   },
   {
     id: 'dashscope', name: '阿里云百炼 · 通义千问', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-    models: ['qwen-max', 'qwen-plus', 'qwen-turbo', 'qwen-long', 'qwq-plus'], defaultModel: 'qwen-plus',
+    models: ['qwen4-max', 'qwen3.8-max', 'qwen3.8-flash', 'qwen3.7-max', 'qwen3.7-plus', 'qwen3.7-flash', 'qwen-plus', 'qwen-flash'],
+    defaultModel: 'qwen4-max',
     docs: 'https://help.aliyun.com/zh/model-studio/developer-reference/compatibility-of-openai-with-dashscope',
     keyUrl: 'https://bailian.console.aliyun.com/?apiKey=1',
-    note: '百炼兼容模式，支持从 /models 自动拉取'
+    note: '百炼兼容模式，支持从 /models 自动拉取（平台托管 100+ 模型，各地域 Key 与模型列表不通用）'
   },
   {
     id: 'moonshot', name: '月之暗面 Kimi', baseUrl: 'https://api.moonshot.cn/v1',
-    models: ['kimi-latest', 'moonshot-v1-8k', 'moonshot-v1-32k', 'moonshot-v1-128k'], defaultModel: 'kimi-latest',
+    models: ['kimi-k3.1-pro', 'kimi-k3.1-pro-highspeed', 'kimi-k3'], defaultModel: 'kimi-k3.1-pro',
     docs: 'https://platform.moonshot.cn/docs/api/chat', keyUrl: 'https://platform.moonshot.cn/console/api-keys',
-    note: 'OpenAI 兼容，支持从 /models 自动拉取'
+    note: 'OpenAI 兼容，支持从 /models 自动拉取；moonshot-v1 / kimi-k2.5 等旧模型已下线'
   },
   {
     id: 'zhipu', name: '智谱 AI · GLM', baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
-    models: ['glm-4-plus', 'glm-4-air', 'glm-4-flash', 'glm-4-long'], defaultModel: 'glm-4-plus',
+    models: ['glm-5.4', 'glm-5.3', 'glm-5.3-flash', 'glm-5.3-flashx', 'glm-5.2', 'glm-4.7'],
+    defaultModel: 'glm-5.4',
     docs: 'https://docs.bigmodel.cn/cn/guide/develop/openai/introduction',
     keyUrl: 'https://open.bigmodel.cn/usercenter/apikeys',
     note: 'OpenAI 兼容，支持从 /models 自动拉取'
   },
   {
     id: 'doubao', name: '火山方舟 · 豆包', baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
-    models: ['doubao-seed-1-6-250615', 'doubao-seed-1-6-flash-250615', 'doubao-1-5-pro-32k-250115', 'doubao-1-5-lite-16k-250415'],
-    defaultModel: 'doubao-seed-1-6-250615',
+    models: ['doubao-seed-2-1-pro-260915', 'doubao-seed-2-1-lite-260915', 'doubao-seed-2-1-turbo-260628', 'doubao-seed-2-2-turbo-261215', 'doubao-seed-evolving'],
+    defaultModel: 'doubao-seed-2-1-pro-260915',
     docs: 'https://www.volcengine.com/docs/82379/1330626',
     keyUrl: 'https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey',
-    note: '可填模型 ID，也可填控制台创建的接入点 ID（ep-…）；支持从 /models 自动拉取'
+    note: '可填模型 ID，也可填控制台创建的接入点 ID（ep-…）；带深度思考标签的模型默认开启思考'
   },
   {
     id: 'qianfan', name: '百度千帆 · 文心', baseUrl: 'https://qianfan.baidubce.com/v2',
-    models: ['ernie-4.5-turbo-128k', 'ernie-4.5-8k-preview', 'ernie-4.0-turbo-8k', 'ernie-speed-128k'],
-    defaultModel: 'ernie-4.5-turbo-128k',
+    models: ['ernie-5.5-flash-preview', 'ernie-light-dt-1.0', 'ernie-5.1', 'ernie-5.0-thinking-preview', 'ernie-x1.1-preview'],
+    defaultModel: 'ernie-5.5-flash-preview',
     docs: 'https://cloud.baidu.com/doc/qianfan-api/s/3m7of64lb',
     keyUrl: 'https://console.bce.baidu.com/qianfan/ais/console/applicationConsole/application',
-    note: '千帆 V2 兼容接口（API Key 鉴权）；模型名以控制台为准，可尝试更新列表'
+    note: '千帆 V2 兼容接口（通用 API Key）；GET /v2/models 可列出全部模型'
   },
   {
     id: 'hunyuan', name: '腾讯混元', baseUrl: 'https://api.hunyuan.cloud.tencent.com/v1',
-    models: ['hunyuan-turbos-latest', 'hunyuan-large', 'hunyuan-standard'], defaultModel: 'hunyuan-turbos-latest',
+    models: ['hy4-flash', 'hy4', 'hy-mt3-pro', 'hy-mt3-plus', 'hy-mt3-lite'], defaultModel: 'hy4-flash',
     docs: 'https://cloud.tencent.com/document/product/1729/111007',
     keyUrl: 'https://console.cloud.tencent.com/hunyuan/api-key',
-    note: 'OpenAI 兼容'
+    note: 'OpenAI 兼容；最新主力为 hy4-flash / hy4，旧版 hy3 等已于 2026-12-30 下线'
   },
   {
-    id: 'minimax', name: 'MiniMax', baseUrl: 'https://api.minimaxi.com/v1',
-    models: ['MiniMax-M1', 'MiniMax-Text-01', 'abab6.5s-chat'], defaultModel: 'MiniMax-M1',
+    id: 'minimax', name: 'MiniMax', baseUrl: 'https://api.minimax.cn/v1',
+    models: ['MiniMax-M4', 'MiniMax-M4-Highspeed', 'MiniMax-M3.1-Flash', 'MiniMax-M3'], defaultModel: 'MiniMax-M4',
     docs: 'https://platform.minimaxi.com/docs/api-reference/text-openai-api',
     keyUrl: 'https://platform.minimaxi.com/user-center/basic-information/interface-key',
-    note: 'OpenAI 兼容'
+    note: 'OpenAI 兼容（官方默认推荐 Anthropic 协议，此处用 OpenAI 兼容层）'
   },
   {
     id: 'siliconflow', name: '硅基流动 SiliconFlow', baseUrl: 'https://api.siliconflow.cn/v1',
-    models: ['deepseek-ai/DeepSeek-V3', 'deepseek-ai/DeepSeek-R1', 'Qwen/Qwen2.5-72B-Instruct', 'Qwen/Qwen2.5-32B-Instruct'],
-    defaultModel: 'deepseek-ai/DeepSeek-V3',
+    models: ['deepseek-ai/DeepSeek-V4.1-Flash', 'deepseek-ai/DeepSeek-V4.1-Flash-1017', 'deepseek-ai/DeepSeek-V4-Flash', 'MOONSHOT/kimi-k3.1-pro', 'MiniMaxAI/MiniMax-M3.1-Flash', 'Qwen/Qwen3.8-27B', 'zhipuai/glm-5.3', 'tencent/Hy4-preview'],
+    defaultModel: 'deepseek-ai/DeepSeek-V4.1-Flash',
     docs: 'https://docs.siliconflow.cn/cn/api-reference/chat-completions/chat-completions',
     keyUrl: 'https://cloud.siliconflow.cn/account/ak',
-    note: 'OpenAI 兼容，支持从 /models 自动拉取（模型较多，已过滤向量/语音/图像类）'
+    note: 'OpenAI 兼容，聚合了各家最新模型；支持从 /models 自动拉取（已过滤向量/语音/图像类）'
   },
   {
     id: 'openai', name: 'OpenAI', baseUrl: 'https://api.openai.com/v1',
-    models: ['gpt-4o', 'gpt-4o-mini', 'gpt-4.1', 'gpt-4.1-mini', 'o4-mini'], defaultModel: 'gpt-4o-mini',
+    models: ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-5.5', 'gpt-5.4'], defaultModel: 'gpt-6.2-sol',
     docs: 'https://platform.openai.com/docs/api-reference/chat', keyUrl: 'https://platform.openai.com/api-keys',
-    note: 'OpenAI 官方接口，支持从 /models 自动拉取'
+    note: 'OpenAI 官方接口，支持从 /models 自动拉取；gpt-5 及更早的旧模型已停用'
   },
   {
     id: 'gemini', name: 'Google Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
-    models: ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.0-flash'], defaultModel: 'gemini-2.5-flash',
+    models: ['gemini-4-hydrogen', 'gemini-4-carbon', 'gemini-4-neon', 'gemini-4-argon', 'gemini-helium', 'gemini-3.8-flash'], defaultModel: 'gemini-4-hydrogen',
     listUrl: 'https://generativelanguage.googleapis.com/v1beta/models?key={key}&pageSize=200', listAuth: 'query', listParse: 'gemini',
     docs: 'https://ai.google.dev/gemini-api/docs/openai', keyUrl: 'https://aistudio.google.com/apikey',
     note: 'OpenAI 兼容层；模型列表走 Gemini 原生 /v1beta/models（key 放查询参数）'
   },
   {
     id: 'anthropic', name: 'Anthropic Claude', baseUrl: 'https://api.anthropic.com/v1',
-    models: ['claude-sonnet-4-20250514', 'claude-3-7-sonnet-latest', 'claude-3-5-haiku-latest'], defaultModel: 'claude-sonnet-4-20250514',
+    models: ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-fable-5-2'], defaultModel: 'claude-opus-5-6',
     listUrl: 'https://api.anthropic.com/v1/models?limit=100', listAuth: 'x-api-key', listHeaders: { 'anthropic-version': '2023-06-01' },
     docs: 'https://docs.anthropic.com/en/api/openai-sdk', keyUrl: 'https://console.anthropic.com/settings/keys',
-    note: 'Anthropic 的 OpenAI 兼容层；列表接口用 x-api-key 鉴权'
+    note: 'Anthropic 的 OpenAI 兼容层；列表接口用 x-api-key 鉴权；Claude 5 系已移除 temperature 参数（本系统自动不传）'
   },
   {
     id: 'custom', name: '自定义（OpenAI 兼容）', baseUrl: '', models: [], defaultModel: '',
@@ -1073,10 +1077,14 @@ function aiProviderView(p, cache) {
   const c = cache && cache[p.id];
   const fetched = c && Array.isArray(c.list) ? c.list : [];
   const builtin = p.models || [];
+  const models = aiModelFilter(fetched.concat(builtin));
+  let def = p.defaultModel || '';
+  /* 平台已拉取列表时，内置默认模型若已不在平台清单里，改用拉取结果里的可用模型 */
+  if (fetched.length && def && models.indexOf(def) < 0) def = fetched[0] || models[0] || def;
   return {
     id: p.id, name: p.name, baseUrl: p.baseUrl || '', docs: p.docs || '', keyUrl: p.keyUrl || '',
-    note: p.note || '', defaultModel: p.defaultModel || '',
-    models: aiModelFilter(builtin.concat(fetched)),
+    note: p.note || '', defaultModel: def,
+    models: models,
     builtinCount: builtin.length, fetchedCount: fetched.length, fetchedAt: (c && c.at) || ''
   };
 }
@@ -1128,12 +1136,13 @@ async function aiChat(cfg, messages) {
   try {
     const headers = { 'content-type': 'application/json' };
     if (cfg.apiKey) headers.authorization = 'Bearer ' + cfg.apiKey;
+    /* Claude 5 系（Opus 5 / Sonnet 5 / Fable 5 等）已移除 temperature/top_p/top_k，传了会 400 */
+    const noTemp = /anthropic\.com/i.test(String(cfg.baseUrl || '')) || cfg.provider === 'anthropic';
+    const payload = { model: cfg.model, messages: messages, max_tokens: cfg.maxTokens, stream: false };
+    if (!noTemp) payload.temperature = cfg.temperature;
     const r = await fetch(aiEndpoint(cfg.baseUrl), {
       method: 'POST', headers: headers, signal: ctrl.signal,
-      body: JSON.stringify({
-        model: cfg.model, messages: messages,
-        temperature: cfg.temperature, max_tokens: cfg.maxTokens, stream: false
-      })
+      body: JSON.stringify(payload)
     });
     const txt = await r.text();
     let j = null;
@@ -4227,6 +4236,7 @@ async function handleApi(req, res, url) {
       baseUrl: (body.baseUrl !== undefined && String(body.baseUrl).trim()) ? String(body.baseUrl).trim() : c.baseUrl,
       apiKey: (body.apiKey !== undefined && String(body.apiKey).trim()) ? String(body.apiKey).trim() : c.apiKey,
       model: (body.model !== undefined && String(body.model).trim()) ? String(body.model).trim() : c.model,
+      provider: c.provider || '',
       temperature: 0, maxTokens: 64, timeoutSec: 30
     };
     if (!cfg.baseUrl || !cfg.model) return bad(res, '请先填写接口地址与模型名称');

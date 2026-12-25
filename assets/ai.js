@@ -589,7 +589,7 @@
     +       '<div class="ai-hintline" id="aiCfgProvHint"></div></div>'
     +     '<div class="ai-grid2">'
     +       '<div class="field"><label for="aiCfgUrl">接口地址 Base URL</label>'
-    +         '<input type="text" id="aiCfgUrl" placeholder="例如 https://api.deepseek.com/v1" autocomplete="off"></div>'
+    +         '<input type="text" id="aiCfgUrl" placeholder="例如 https://api.deepseek.com" autocomplete="off"></div>'
     +       '<div class="field"><label for="aiCfgModel">模型名称</label>'
     +         '<div class="ai-inline">'
     +           '<input type="text" id="aiCfgModel" list="aiCfgModelList" placeholder="选择服务商后从列表选择，或手动输入" autocomplete="off">'
@@ -725,10 +725,17 @@
     if (h) h.innerHTML = esc(p.note || '') + (links.length ? ' · ' + links.join(' · ') : '');
     var mh = el('aiCfgModelHint');
     if (mh) {
-      var cntTxt = p.fetchedCount ? ('；已从平台拉取 ' + p.fetchedCount + ' 个（' + fmtTime(p.fetchedAt) + '）') : '';
-      mh.textContent = p.id === 'custom'
-        ? ('任意 OpenAI 兼容网关：填 Base URL 后可点「更新模型列表」拉取 /models，也可直接手填模型名' + cntTxt)
-        : ('内置 ' + (p.builtinCount || 0) + ' 个常用模型' + cntTxt + '；点「更新模型列表」按平台接口刷新');
+      if (p.id === 'custom') {
+        mh.textContent = '任意 OpenAI 兼容网关：填 Base URL 后可点「更新模型列表」拉取 /models，也可直接手填模型名'
+          + (p.fetchedCount ? ('；已拉取 ' + p.fetchedCount + ' 个') : '');
+      } else if (p.fetchedCount) {
+        var total = (p.models || []).length;
+        mh.textContent = '平台返回 ' + p.fetchedCount + ' 个可用模型（' + fmtTime(p.fetchedAt) + '），当前候选共 ' + total + ' 个'
+          + (p.fetchedCount <= 3 ? '；该平台公开的对话模型本身较少' : '')
+          + '；点「更新模型列表」可再次刷新';
+      } else {
+        mh.textContent = '内置 ' + (p.builtinCount || 0) + ' 个当前常用模型；点「更新模型列表」按平台开放接口拉取该账号实际可用的全部模型';
+      }
     }
   }
   function syncModels() {
@@ -753,9 +760,17 @@
         p.fetchedAt = d.fetchedAt || '';
       }
       applyProvider(pid);
-      if (!el('aiCfgModel').value && p && p.defaultModel) el('aiCfgModel').value = p.defaultModel;
-      setCfgStatus('已获取 ' + (d.fetched || 0) + ' 个可用模型，请从候选列表选择后保存', 'ok');
-      toast('模型列表已更新（' + (d.fetched || 0) + ' 个）');
+      var list = (p && p.models) || [];
+      var cur = el('aiCfgModel').value.trim();
+      if (!cur || list.indexOf(cur) < 0) {
+        var pick = (p && p.defaultModel && list.indexOf(p.defaultModel) >= 0) ? p.defaultModel : (list[0] || '');
+        if (pick) el('aiCfgModel').value = pick;
+      }
+      var n = d.fetched || 0;
+      setCfgStatus('已获取 ' + n + ' 个可用模型'
+        + (n <= 3 ? '（该平台当前公开的对话模型只有这些）' : '')
+        + '，请从候选列表选择后保存', 'ok');
+      toast('模型列表已更新（' + n + ' 个）');
     });
   }
 
@@ -773,7 +788,13 @@
       el('aiCfgMax').value = S.cfg.maxTokens;
       el('aiCfgTimeout').value = S.cfg.timeoutSec;
       renderProviders(S.cfg.provider || detectProvider(S.cfg.baseUrl));
-      setCfgStatus(S.cfg.configured ? '已配置，可直接测试连接' : '尚未配置：选择服务商、填 API Key、更新模型列表并保存', '');
+      var curP = provOf(S.cfg.provider || detectProvider(S.cfg.baseUrl));
+      var curList = (curP && curP.models) || [];
+      if (S.cfg.configured && S.cfg.model && curList.length && curList.indexOf(S.cfg.model) < 0) {
+        setCfgStatus('当前模型「' + S.cfg.model + '」不在该服务商的候选列表中（可能已下线），请重新选择模型后保存', 'err');
+      } else {
+        setCfgStatus(S.cfg.configured ? '已配置，可直接测试连接' : '尚未配置：选择服务商、填 API Key、更新模型列表并保存', '');
+      }
     });
     loadPrompts(true);
   }

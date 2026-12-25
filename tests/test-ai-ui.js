@@ -159,7 +159,7 @@ function click(w, el) {
   id('aiCfgProvider').dispatchEvent(new w.Event('change', { bubbles: true }));
   await tick(40);
   check('选服务商自动填 Base URL 与默认模型',
-    id('aiCfgUrl').value === 'https://api.deepseek.com/v1' && id('aiCfgModel').value === 'deepseek-chat',
+    id('aiCfgUrl').value === 'https://api.deepseek.com' && id('aiCfgModel').value === 'deepseek-v4-pro',
     id('aiCfgUrl').value + ' / ' + id('aiCfgModel').value);
   check('模型候选含内置模型', id('aiCfgModelList').querySelectorAll('option').length >= 2,
     id('aiCfgModelList').querySelectorAll('option').length);
@@ -176,6 +176,11 @@ function click(w, el) {
   check('拉取后模型候选更新并提示数量',
     /deepseek-v3-latest/.test(id('aiCfgModelList').innerHTML) && /已获取 3 个/.test(id('aiCfgStatus').textContent),
     id('aiCfgStatus').textContent);
+  /* 当前模型不在平台返回列表里（如旧配置填了已下线的模型名）→ 拉取后自动修正为可用模型 */
+  id('aiCfgModel').value = 'deepseek';
+  click(w, id('aiCfgSyncModels'));
+  await tick(150);
+  check('拉取后无效模型名自动修正为可用模型', id('aiCfgModel').value === 'deepseek-v4-pro', id('aiCfgModel').value);
   id('aiCfgProvider').value = 'custom';
   id('aiCfgProvider').dispatchEvent(new w.Event('change', { bubbles: true }));
   await tick(40);
