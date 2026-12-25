@@ -100,3 +100,21 @@
 .ovd-sum b{font-family:var(--font-mono);color:var(--ink);}
 /* KPI 由 div 改为 button 后，内部三层仍需块级排布（button 内不能放 div） */
 .ov-kpi .val,.ov-kpi .meta{display:block;}
+
+/* ==================== 区域覆盖下钻（2026-12-25） ==================== */
+/* 区域行改为按钮：去掉默认按钮外观，保留原三列栅格，hover 给可点反馈 */
+button.ov-r-row{width:100%;border:0;background:none;padding:5px 6px;margin:0 -6px;border-radius:var(--r-xs);
+  font:inherit;text-align:left;cursor:pointer;transition:background var(--dur) var(--ease);}
+button.ov-r-row:hover{background:var(--surface-2);}
+button.ov-r-row:hover .ov-r-name{color:var(--brand);}
+button.ov-r-row:focus-visible{outline:2px solid #AFC4F5;outline-offset:1px;}
+.ov-r-track{display:flex;}
+.ov-r-track i{flex:0 0 auto;}
+
+/* 下钻弹窗里的分组标题：已完成 / 未完成 */
+.ovd-grp{display:flex;align-items:center;gap:7px;margin:10px 0 4px;padding-top:8px;
+  border-top:1px dashed var(--line);font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--ink-2);}
+.ovd-grp:first-child{border-top:0;margin-top:0;padding-top:0;}
+.ovd-grp i{width:7px;height:7px;border-radius:2px;flex:0 0 7px;background:var(--ok);}
+.ovd-grp.miss i{background:var(--danger);}
+.ovd-row.ovd-region{grid-template-columns:minmax(0,1fr) 72px 88px;}

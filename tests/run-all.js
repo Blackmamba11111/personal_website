@@ -34,7 +34,9 @@ const SUITES = [
   ['安全 · 响应头与防爆破', 'test-security.js'],
   ['安全 · 超管解锁登录锁定', 'test-unlock-ui.js'],
   ['看板 · 总览 KPI 下钻', 'test-overview-drill.js'],
-  ['看板 · 客户名 CRM 候选下拉', 'test-crm-name-pick.js']
+  ['看板 · 客户名 CRM 候选下拉', 'test-crm-name-pick.js'],
+  ['看板 · AI 分析（服务端）', 'test-ai.js'],
+  ['看板 · AI 分析与区域下钻（界面）', 'test-ai-ui.js']
 ];
 
 let failed = 0;

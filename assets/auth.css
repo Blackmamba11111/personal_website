@@ -157,3 +157,41 @@
   .auth-main .field{margin-bottom:15px;}
 
 @media (max-width:820px){ .auth-card{grid-template-columns:1fr;max-width:430px;} .auth-side{display:none;} }
+
+/* ==================== 登录页换肤（2026-12-25） ====================
+   背景换成统一认证门户同款浅蓝等距纹理（assets/login-bg.jpg），
+   左侧保留其动态插画（assets/login-art.gif），右侧是缩小后的整块登录卡片
+   （深色信息栏 + 白色登录框）。auth.css 在页面内联样式之后加载，同优先级可覆盖 .auth。 */
+.auth{
+  justify-content:flex-end;
+  gap:clamp(20px,4vw,64px);
+  padding:24px clamp(20px,5vw,72px);
+  background:#E8F1FF url(login-bg.jpg) center center / cover no-repeat;
+}
+
+/* 占满卡片左侧剩余空间并等比缩放：视口窄时不把插画挤出屏幕左缘 */
+.auth-art{
+  flex:1 1 auto; min-width:0; width:auto; height:auto; max-width:min(44vw,720px); max-height:60vh;
+  object-fit:contain; object-position:left center; display:block;
+  pointer-events:none; user-select:none;
+  filter:drop-shadow(0 26px 48px rgba(31,94,214,.14));
+}
+
+/* 整块卡片缩小一档：收 max-width 与内边距/字号，不用 transform 缩放（避免占位错位） */
+.auth .auth-card{width:100%; max-width:740px; flex:0 0 auto;}
+.auth-card .auth-side{padding:24px 22px; gap:16px;}
+.auth-card .auth-side .alogo{width:32px; height:32px; font-size:14px;}
+.auth-card .auth-side h1{margin:12px 0 5px; font-size:17px;}
+.auth-card .auth-side p{font-size:11px;}
+.auth-card .auth-side .tip{font-size:10px; padding-top:9px;}
+.auth-card .auth-main{padding:26px 26px;}
+.auth-card .auth-main h2{font-size:17px;}
+.auth-card .auth-main .sub{margin-bottom:18px;}
+.auth-card .auth-main .field{margin-bottom:13px;}
+.auth-card .auth-main .field input{height:36px;}
+.auth-card .auth-btn{height:38px; font-size:13px;}
+
+@media (max-width:1080px){
+  .auth{justify-content:center;}
+  .auth-art{display:none;}
+}

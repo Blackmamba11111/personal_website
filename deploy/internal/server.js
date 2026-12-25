@@ -288,6 +288,38 @@ CREATE TABLE IF NOT EXISTS crm_projects (
   updated_at  TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_crm_projects_customer ON crm_projects(customer);
+/* AI 分析报告（2026-12-25）：接口配置存 ai_config(k='main')；
+   ai_prompts = 提示词版本（可设默认，仅一条 is_default=1）；
+   ai_reports = 生成记录（只保留结果与快照，不存原始台账）。 */
+CREATE TABLE IF NOT EXISTS ai_config (
+  k TEXT PRIMARY KEY,
+  v TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ai_prompts (
+  id          TEXT PRIMARY KEY,
+  name        TEXT NOT NULL,
+  content     TEXT NOT NULL,
+  is_default  INTEGER NOT NULL DEFAULT 0,
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL,
+  created_by  TEXT NOT NULL DEFAULT '',
+  updated_by  TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS ai_reports (
+  id            TEXT PRIMARY KEY,
+  username      TEXT NOT NULL,
+  customer_id   TEXT NOT NULL DEFAULT '',
+  customer_name TEXT NOT NULL DEFAULT '',
+  visit_ids     TEXT NOT NULL DEFAULT '[]',
+  visit_count   INTEGER NOT NULL DEFAULT 0,
+  prompt_id     TEXT NOT NULL DEFAULT '',
+  prompt_name   TEXT NOT NULL DEFAULT '',
+  prompt_text   TEXT NOT NULL DEFAULT '',
+  model         TEXT NOT NULL DEFAULT '',
+  content       TEXT NOT NULL DEFAULT '',
+  created_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ai_reports_user ON ai_reports(username, created_at);
 `);
 
 /* 老库补列：attachments.ext（存盘真实扩展名）。SQLite 无 ADD COLUMN IF NOT EXISTS，先查 pragma */
@@ -318,7 +350,9 @@ try {
     ['multi_ledger', 'ALTER TABLE users ADD COLUMN multi_ledger INTEGER NOT NULL DEFAULT 0'],
     /* 企业微信通知（2026-11-16）：每用户独立配置，巡检记录增删改后推送 */
     ['wx_enabled', 'ALTER TABLE users ADD COLUMN wx_enabled INTEGER NOT NULL DEFAULT 0'],
-    ['wx_cfg', "ALTER TABLE users ADD COLUMN wx_cfg TEXT NOT NULL DEFAULT '{}'"]
+    ['wx_cfg', "ALTER TABLE users ADD COLUMN wx_cfg TEXT NOT NULL DEFAULT '{}'"],
+    /* AI 分析报告（2026-12-25）：超管按用户分配使用权限，默认关闭 */
+    ['ai_enabled', 'ALTER TABLE users ADD COLUMN ai_enabled INTEGER NOT NULL DEFAULT 0']
   ];
   add.forEach(function (pair) {
     if (ucols.indexOf(pair[0]) < 0) {
@@ -532,6 +566,7 @@ function mapUser(row, srvMap) {
     crmVisible: row.crm_visible != null ? !!row.crm_visible : !!row.crmVisible,
     statVisible: row.stat_visible != null ? !!row.stat_visible : !!row.statVisible,
     multiLedger: row.multi_ledger != null ? !!row.multi_ledger : !!row.multiLedger,
+    aiEnabled: row.ai_enabled != null ? !!row.ai_enabled : !!row.aiEnabled,
     /* 企业微信通知：wx_cfg 是 JSON 字符串（库内），已映射对象直接带 wx 视图 */
     wx: row.wx && typeof row.wx === 'object' ? row.wx : wxView(
       row.wx_enabled != null ? row.wx_enabled : row.wxEnabled,
@@ -886,6 +921,242 @@ function saveCrmConfig(cfg) {
     .run(JSON.stringify(cfg));
 }
 function crmConfigured() { const c = readCrmConfig(); return !!(c.loginName && c.password); }
+
+/* ---------------- AI 分析报告（2026-12-25） ----------------
+   管理员：配置 OpenAI 兼容接口（baseUrl / apiKey / model），维护提示词版本（可设默认），
+           按用户分配使用权限（users.ai_enabled）。
+   用户：  在总览页「AI 分析」卡片按 区域 → 项目 → 历次登记 选择资料，用默认或自定义提示词
+           生成分析报告；报告落库 ai_reports，仅本人可回看。
+   安全：  apiKey 只落库不回传（只给尾号提示）；提示词里的 {{customer_name}} / {{region}} /
+           {{date}} / {{materials}} 由服务端替换；客户联系电话在送入模型前脱敏。 */
+const AI_DEFAULT_PROMPT = `你是一名资深的政企客户巡检与运维分析顾问，需要依据提供的客户资料，撰写一份结构清晰、结论明确、可直接用于内部汇报与客户沟通的《客户巡检分析报告》。
+
+【资料范围】
+只能依据以下三类资料进行分析，不得引入资料之外的事实：
+1. 客户现网信息：客户档案（区域、地址、联系人、巡检频率、备注等）与 CRM 关联信息（项目、维保、商机字段等）；
+2. 巡检登记信息：所选历次巡检记录（巡检日期、方式、巡检人、结果、覆盖分组、备注与问题描述）；
+3. 附件清单：巡检记录关联的附件名称、类型与大小。附件原件不在文本中，只能根据名称与所属记录做合理推断，不得编造附件内容。
+
+【写作要求】
+- 严格基于资料，不臆测、不编造；资料未覆盖的内容写「资料未提供」，不要自行补全。
+- 日期、数量、名称等关键信息必须与资料一致，引用时保留原始表述。
+- 按以下五部分输出，使用 Markdown 标题与条目：
+  一、项目概况
+  二、巡检情况汇总（覆盖了哪些时间、哪些分组，整体结论）
+  三、发现的问题与风险（按严重程度排序，标明出自哪次记录）
+  四、维保与商务关注（维保到期、项目阶段等，仅依据 CRM 资料）
+  五、后续建议（做什么、为什么、优先级，可执行）
+- 语言专业、简洁、克制，结论先行；全文控制在 800～1500 字，不写与资料无关的客套话。
+
+【本次分析对象】
+客户名称：{{customer_name}}
+所属区域：{{region}}
+生成日期：{{date}}`;
+
+function aiNum(v, def, min, max) {
+  const n = Number(v);
+  if (!isFinite(n)) return def;
+  return Math.max(min, Math.min(max, n));
+}
+function readAiConfig() {
+  const row = db.prepare("SELECT v FROM ai_config WHERE k = 'main'").get();
+  let v = {};
+  try { v = row ? (JSON.parse(row.v) || {}) : {}; } catch (e) { v = {}; }
+  return {
+    baseUrl: String(v.baseUrl || ''),
+    apiKey: String(v.apiKey || ''),
+    model: String(v.model || ''),
+    temperature: aiNum(v.temperature, 0.3, 0, 2),
+    maxTokens: Math.round(aiNum(v.maxTokens, 2048, 256, 8192)),
+    timeoutSec: Math.round(aiNum(v.timeoutSec, 120, 10, 300))
+  };
+}
+function saveAiConfig(cfg) {
+  db.prepare("INSERT INTO ai_config (k, v) VALUES ('main', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v")
+    .run(JSON.stringify(cfg));
+}
+function aiConfigured(c) { c = c || readAiConfig(); return !!(c.baseUrl && c.model); }
+function aiConfigView(c) {
+  return {
+    baseUrl: c.baseUrl, model: c.model, temperature: c.temperature,
+    maxTokens: c.maxTokens, timeoutSec: c.timeoutSec,
+    configured: aiConfigured(c), hasKey: !!c.apiKey,
+    keyHint: c.apiKey ? ('已设置（尾号 ' + c.apiKey.slice(-4) + '）') : '未设置'
+  };
+}
+function aiEndpoint(baseUrl) {
+  const u = String(baseUrl || '').trim().replace(/\/+$/, '');
+  return /\/chat\/completions$/i.test(u) ? u : (u + '/chat/completions');
+}
+async function aiChat(cfg, messages) {
+  const t0 = Date.now();
+  const ctrl = new AbortController();
+  const waitMs = Math.max(10, cfg.timeoutSec || 120) * 1000;
+  const timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, waitMs);
+  try {
+    const headers = { 'content-type': 'application/json' };
+    if (cfg.apiKey) headers.authorization = 'Bearer ' + cfg.apiKey;
+    const r = await fetch(aiEndpoint(cfg.baseUrl), {
+      method: 'POST', headers: headers, signal: ctrl.signal,
+      body: JSON.stringify({
+        model: cfg.model, messages: messages,
+        temperature: cfg.temperature, max_tokens: cfg.maxTokens, stream: false
+      })
+    });
+    const txt = await r.text();
+    let j = null;
+    try { j = JSON.parse(txt); } catch (e) {}
+    if (!r.ok) {
+      const rawMsg = (j && j.error && (j.error.message || j.error)) || ('HTTP ' + r.status);
+      const msg = typeof rawMsg === 'string' ? rawMsg : JSON.stringify(rawMsg);
+      return { ok: false, status: r.status, error: ('接口返回 ' + r.status + '：' + msg).slice(0, 300) };
+    }
+    const content = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+    if (!content) return { ok: false, error: '接口返回内容为空（请检查模型名称是否正确）' };
+    return { ok: true, content: String(content), ms: Date.now() - t0 };
+  } catch (e) {
+    const aborted = e && (e.name === 'AbortError' || e.code === 'ABORT_ERR');
+    return { ok: false, error: aborted ? ('请求超时（' + (cfg.timeoutSec || 120) + ' 秒）') : ('无法连接接口：' + (e && e.message ? e.message : '网络异常')) };
+  } finally { clearTimeout(timer); }
+}
+function aiPromptView(r) {
+  return {
+    id: r.id, name: r.name, content: r.content, isDefault: !!r.is_default,
+    createdAt: r.created_at, updatedAt: r.updated_at, updatedBy: r.updated_by || r.created_by || ''
+  };
+}
+function aiPromptSeed() {
+  try {
+    if (db.prepare('SELECT COUNT(*) AS n FROM ai_prompts').get().n) return;
+    const at = nowIso();
+    db.prepare('INSERT INTO ai_prompts (id, name, content, is_default, created_at, updated_at, created_by) VALUES (?, ?, ?, 1, ?, ?, ?)')
+      .run('pdefault', '通用巡检分析（预置）', AI_DEFAULT_PROMPT, at, at, 'system');
+    console.log('[ai] 已写入预置提示词版本');
+  } catch (e) { console.error('[ai] 预置提示词写入失败：' + (e && e.message)); }
+}
+aiPromptSeed();
+
+function aiMaskPhone(s) {
+  const t = String(s || '').trim();
+  if (!t) return '';
+  return t.replace(/\d{7,}/g, function (m) {
+    return m.length >= 11 ? (m.slice(0, 3) + '****' + m.slice(-4)) : (m.slice(0, 2) + '****' + m.slice(-2));
+  });
+}
+function aiFmtSize(n) {
+  n = Number(n) || 0;
+  if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
+  if (n >= 1024) return Math.round(n / 1024) + ' KB';
+  return n + ' B';
+}
+function aiTrim(s, n) {
+  s = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+  return s.length > n ? (s.slice(0, n) + '…') : s;
+}
+function aiJsonTrim(o, n) {
+  let s = '';
+  try { s = JSON.stringify(o || null); } catch (e) { s = ''; }
+  if (!s || s === 'null' || s === '{}' || s === '[]') return '';
+  return s.length > n ? (s.slice(0, n) + '…') : s;
+}
+const AI_FREQ_LABEL = { y4: '一年 4 次（每季度 1 次）', y12: '一年 12 次（每月 1 次）' };
+const AI_RESULT_LABEL = { ok: '正常', issue: '异常', other: '其他' };
+function aiBuildMaterials(cust, regionName, visits, crmRow, units) {
+  const unitName = {};
+  (units || []).forEach(function (u) { if (u && u.id) unitName[u.id] = u.name || u.id; });
+  const L = [];
+  L.push('【一、客户现网信息】');
+  L.push('- 客户名称：' + cust.name);
+  L.push('- 所属区域：' + (regionName || '资料未提供'));
+  const geo = [cust.province, cust.city].filter(Boolean).join(' / ');
+  L.push('- 省份 / 城市：' + (geo || '资料未提供'));
+  L.push('- 详细地址：' + (aiTrim(cust.addr, 120) || '资料未提供'));
+  const ct = [aiTrim(cust.contact, 40), aiMaskPhone(cust.phone)].filter(Boolean).join('，');
+  L.push('- 联系人 / 电话：' + (ct || '资料未提供'));
+  L.push('- 巡检频率：' + (AI_FREQ_LABEL[cust.freq] || cust.freq || '资料未提供'));
+  L.push('- 台账备注：' + (aiTrim(cust.note, 300) || '无'));
+  if (crmRow) {
+    let data = {};
+    try { data = JSON.parse(crmRow.data || '{}') || {}; } catch (e) {}
+    const projects = Array.isArray(data.projects) ? data.projects : [];
+    L.push('- CRM 匹配：' + (crmRow.status === 'ok' ? ('已匹配（命中 ' + projects.length + ' 个项目）') : '未匹配'));
+    if (projects.length) {
+      L.push('- CRM 项目：');
+      projects.slice(0, 12).forEach(function (pj) {
+        const nm = typeof pj === 'string' ? pj : (pj && (pj.name || pj.raw) || '');
+        if (nm) L.push('  · ' + aiTrim(nm, 120));
+      });
+    }
+    if (data.warranty) L.push('- 维保信息：' + aiJsonTrim(data.warranty, 400));
+    if (Array.isArray(data.maintenance) && data.maintenance.length) {
+      L.push('- 维护记录：' + data.maintenance.length + ' 条（' + aiJsonTrim(data.maintenance.slice(0, 3), 300) + '）');
+    }
+    if (data.opp) L.push('- CRM 商机字段：' + aiJsonTrim(data.opp, 600));
+  } else {
+    L.push('- CRM 关联：暂无匹配快照');
+  }
+  L.push('');
+  L.push('【二、巡检登记信息】（共 ' + visits.length + ' 条，按日期倒序）');
+  const attLines = [];
+  visits.forEach(function (v, i) {
+    L.push('### 记录 ' + (i + 1) + '：' + (v.date || '日期未填') + '（' + (AI_RESULT_LABEL[v.result] || v.result || '结果未填') + '）');
+    L.push('- 巡检人：' + (aiTrim(v.by, 40) || '未填'));
+    L.push('- 巡检方式：' + (aiTrim(v.mode, 40) || '未填'));
+    const uids = Array.isArray(v.unitIds) ? v.unitIds : [];
+    L.push('- 覆盖分组：' + (uids.length ? uids.map(function (id) { return unitName[id] || id; }).join('、') : '整体巡检（全部分组）'));
+    L.push('- 巡检结果：' + (AI_RESULT_LABEL[v.result] || v.result || '未填'));
+    L.push('- 备注 / 问题描述：' + (aiTrim(v.note, 600) || '无'));
+    const atts = Array.isArray(v.atts) ? v.atts : [];
+    if (atts.length) {
+      L.push('- 附件：' + atts.map(function (a) { return (a && a.name) ? a.name : '未命名附件'; }).join('、'));
+      atts.forEach(function (a) {
+        attLines.push('- ' + (v.date || '') + ' · ' + ((a && a.name) ? a.name : '未命名附件') +
+          '（' + aiFmtSize(a && a.size) + (a && a.mime ? '，' + a.mime : '') + '）');
+      });
+    } else {
+      L.push('- 附件：无');
+    }
+    L.push('');
+  });
+  L.push('【三、附件清单】');
+  if (attLines.length) {
+    L.push('共 ' + attLines.length + ' 个附件（原件未随文本提供，仅可依据名称与所属记录推断）：');
+    attLines.forEach(function (l) { L.push(l); });
+  } else {
+    L.push('所选登记记录均未上传附件。');
+  }
+  return L.join('\n');
+}
+
+/* AI 分析：定位「当前视图里选中的项目」属于哪份台账。
+   前端 DB 的 id 在汇总/多台账视图下带「台账键::」前缀（如 alice::c1、alice::mine::c1），
+   单台账视图则是不带前缀的原始 id。超管默认停在汇总视图（scope='__all__'），
+   也可以切到某个账号的台账；普通用户只能看自己名下的台账。
+   返回 { owner, mine, rawId, canonical }：owner/mine 给 readLedger 用，canonical 是报告落库的稳定键
+   （同一项目无论从汇总还是单台账进入，canonical 一致，历史报告才能对上）。无权访问返回 null。 */
+function aiResolveTarget(me, isAdmin, scope, customerId, mineFlag) {
+  const cid = String(customerId || '');
+  const self = String((me && me.username) || '');
+  const sc = String(scope || '');
+  let key = '', rawId = cid;
+  const i = cid.lastIndexOf('::');
+  if (i > 0) { key = cid.slice(0, i); rawId = cid.slice(i + 2); }
+  if (!rawId) return null;
+  let owner = self, mine = !!mineFlag;
+  if (key) {
+    let kOwner = key, kMine = false;
+    if (/::mine$/.test(key)) { kOwner = key.slice(0, -6); kMine = true; }
+    if (kOwner !== self && !isAdmin) return null;
+    owner = kOwner; mine = kMine;
+  } else if (sc && sc !== '__all__') {
+    let sOwner = sc, sMine = false;
+    if (/::mine$/.test(sc)) { sOwner = sc.slice(0, -6); sMine = true; }
+    if (sOwner !== self && !isAdmin) return null;
+    owner = sOwner; mine = sMine;
+  }
+  const lk = ledgerKeyOf(owner, mine);
+  return { owner: owner, mine: mine, rawId: rawId, canonical: lk + '::' + rawId };
+}
 
 /* 全库客户名去重（所有台账 owner 的 customers[].name） */
 function collectCustomerNames() {
@@ -1663,9 +1934,9 @@ async function probeSso(type, cfg) {
 /* ---------------- 数据访问 ---------------- */
 const stmtSessionJoin =
   'SELECT s.expires_at AS exp, u.username, u.name, u.role, u.status, u.note, u.must_change, u.created_at, u.last_login, ' +
-  'u.source, u.perm, u.server_id, u.share_from, u.session_mins, u.hide_sensitive, u.name_cn, u.crm_visible, u.stat_visible, u.multi_ledger ' +
+  'u.source, u.perm, u.server_id, u.share_from, u.session_mins, u.hide_sensitive, u.name_cn, u.crm_visible, u.stat_visible, u.multi_ledger, u.ai_enabled ' +
   'FROM sessions s JOIN users u ON u.username = s.username WHERE s.token = ?';
-const USER_COLS = 'username, name, role, status, note, must_change, created_at, last_login, source, perm, server_id, share_from, session_mins, hide_sensitive, name_cn, crm_visible, stat_visible, multi_ledger, wx_enabled, wx_cfg';
+const USER_COLS = 'username, name, role, status, note, must_change, created_at, last_login, source, perm, server_id, share_from, session_mins, hide_sensitive, name_cn, crm_visible, stat_visible, multi_ledger, wx_enabled, wx_cfg, ai_enabled';
 
 /* 登录超时（分钟）：按用户配置，默认 30，范围 5 ~ 43200（30 天）。
    会话为滑动过期：每次通过鉴权的请求都会把过期时间顺延到 now + session_mins。 */
@@ -3717,6 +3988,223 @@ async function handleApi(req, res, url) {
   }
 
   /* --- 用户管理（仅超管） --- */
+  /* ---------------- AI 分析报告（2026-12-25） ----------------
+     aiAllowed：超管恒可用；普通用户需在用户管理里被分配（users.ai_enabled=1）。 */
+  const aiAllowed = isAdmin || !!me.aiEnabled;
+  if (p === '/api/ai/status' && method === 'GET') {
+    const c = readAiConfig();
+    const def = db.prepare('SELECT id, name FROM ai_prompts WHERE is_default = 1').get() || null;
+    return ok(res, {
+      enabled: aiAllowed, admin: isAdmin, configured: aiConfigured(c), model: c.model || '',
+      defaultPrompt: def ? { id: def.id, name: def.name } : null,
+      promptCount: db.prepare('SELECT COUNT(*) AS n FROM ai_prompts').get().n
+    });
+  }
+  if (p === '/api/ai/config' && method === 'GET') {
+    if (!isAdmin) return bad(res, '仅超级管理员可查看 AI 接口配置', 403);
+    return ok(res, aiConfigView(readAiConfig()));
+  }
+  if (p === '/api/ai/config' && method === 'PUT') {
+    if (!isAdmin) return bad(res, '仅超级管理员可修改 AI 接口配置', 403);
+    const c = readAiConfig();
+    if (body.baseUrl !== undefined) {
+      const u = String(body.baseUrl || '').trim().replace(/\/+$/, '');
+      if (u && !/^https?:\/\/[^\s/]+/i.test(u)) return bad(res, '接口地址需以 http:// 或 https:// 开头');
+      if (u.length > 300) return bad(res, '接口地址过长');
+      c.baseUrl = u;
+    }
+    /* apiKey 只落库不回传：传了非空值即更新；留空表示不修改；clearKey=true 才清空 */
+    if (body.apiKey !== undefined) {
+      const k = String(body.apiKey || '').trim();
+      if (k) c.apiKey = k.slice(0, 300);
+      else if (body.clearKey) c.apiKey = '';
+    }
+    if (body.model !== undefined) c.model = String(body.model || '').trim().slice(0, 100);
+    if (body.temperature !== undefined) c.temperature = aiNum(body.temperature, c.temperature, 0, 2);
+    if (body.maxTokens !== undefined) c.maxTokens = Math.round(aiNum(body.maxTokens, c.maxTokens, 256, 8192));
+    if (body.timeoutSec !== undefined) c.timeoutSec = Math.round(aiNum(body.timeoutSec, c.timeoutSec, 10, 300));
+    if (c.baseUrl && !c.model) return bad(res, '请填写模型名称');
+    saveAiConfig(c);
+    console.log('[ai] ' + me.username + ' 更新了 AI 接口配置（' + (c.model || '未填模型') + '）');
+    return ok(res, aiConfigView(c));
+  }
+  if (p === '/api/ai/test' && method === 'POST') {
+    if (!isAdmin) return bad(res, '仅超级管理员可测试 AI 接口', 403);
+    const c = readAiConfig();
+    const cfg = {
+      baseUrl: (body.baseUrl !== undefined && String(body.baseUrl).trim()) ? String(body.baseUrl).trim() : c.baseUrl,
+      apiKey: (body.apiKey !== undefined && String(body.apiKey).trim()) ? String(body.apiKey).trim() : c.apiKey,
+      model: (body.model !== undefined && String(body.model).trim()) ? String(body.model).trim() : c.model,
+      temperature: 0, maxTokens: 64, timeoutSec: 30
+    };
+    if (!cfg.baseUrl || !cfg.model) return bad(res, '请先填写接口地址与模型名称');
+    const r = await aiChat(cfg, [{ role: 'user', content: '请只回复四个字：连接正常' }]);
+    if (!r.ok) return bad(res, '连接失败：' + r.error, 502);
+    return ok(res, { reply: String(r.content || '').slice(0, 80), latencyMs: r.ms });
+  }
+  if (p === '/api/ai/prompts' && method === 'GET') {
+    if (!aiAllowed) return bad(res, '没有使用 AI 分析的权限', 403);
+    const rows = db.prepare('SELECT * FROM ai_prompts ORDER BY is_default DESC, updated_at DESC').all();
+    return ok(res, { items: rows.map(aiPromptView) });
+  }
+  if (p === '/api/ai/prompts' && method === 'POST') {
+    if (!isAdmin) return bad(res, '仅超级管理员可维护提示词版本', 403);
+    const name = String(body.name || '').trim().slice(0, 60);
+    const content = String(body.content || '').trim();
+    if (!name) return bad(res, '请填写版本名称');
+    if (content.length < 10) return bad(res, '提示词内容过短（至少 10 个字）');
+    if (content.length > 20000) return bad(res, '提示词内容过长（最多 20000 字）');
+    const at = nowIso();
+    const id = 'p' + Date.now().toString(36) + crypto.randomBytes(2).toString('hex');
+    const wantDefault = !!body.isDefault || db.prepare('SELECT COUNT(*) AS n FROM ai_prompts').get().n === 0;
+    if (wantDefault) db.prepare('UPDATE ai_prompts SET is_default = 0').run();
+    db.prepare('INSERT INTO ai_prompts (id, name, content, is_default, created_at, updated_at, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(id, name, content, wantDefault ? 1 : 0, at, at, me.username, me.username);
+    return ok(res, { id: id, isDefault: wantDefault });
+  }
+  const mpr = /^\/api\/ai\/prompts\/([A-Za-z0-9_-]{3,40})$/.exec(p);
+  if (mpr) {
+    if (!isAdmin) return bad(res, '仅超级管理员可维护提示词版本', 403);
+    const row = db.prepare('SELECT * FROM ai_prompts WHERE id = ?').get(mpr[1]);
+    if (!row) return bad(res, '提示词版本不存在', 404);
+    if (method === 'PUT') {
+      const name = body.name === undefined ? row.name : String(body.name || '').trim().slice(0, 60);
+      const content = body.content === undefined ? row.content : String(body.content || '').trim();
+      if (!name) return bad(res, '请填写版本名称');
+      if (content.length < 10) return bad(res, '提示词内容过短（至少 10 个字）');
+      if (content.length > 20000) return bad(res, '提示词内容过长（最多 20000 字）');
+      let isDef = row.is_default ? 1 : 0;
+      if (body.isDefault === true) { db.prepare('UPDATE ai_prompts SET is_default = 0').run(); isDef = 1; }
+      else if (body.isDefault === false) isDef = 0;
+      db.prepare('UPDATE ai_prompts SET name = ?, content = ?, is_default = ?, updated_at = ?, updated_by = ? WHERE id = ?')
+        .run(name, content, isDef, nowIso(), me.username, row.id);
+      return ok(res, { id: row.id, isDefault: !!isDef });
+    }
+    if (method === 'DELETE') {
+      if (row.is_default) return bad(res, '默认版本不能删除，请先把其他版本设为默认');
+      db.prepare('DELETE FROM ai_prompts WHERE id = ?').run(row.id);
+      return ok(res, { deleted: true });
+    }
+    return bad(res, '方法不支持', 405);
+  }
+  const mpd = /^\/api\/ai\/prompts\/([A-Za-z0-9_-]{3,40})\/default$/.exec(p);
+  if (mpd) {
+    if (!isAdmin) return bad(res, '仅超级管理员可设置默认提示词', 403);
+    if (method !== 'POST') return bad(res, '方法不支持', 405);
+    const row = db.prepare('SELECT id FROM ai_prompts WHERE id = ?').get(mpd[1]);
+    if (!row) return bad(res, '提示词版本不存在', 404);
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.prepare('UPDATE ai_prompts SET is_default = 0').run();
+      db.prepare('UPDATE ai_prompts SET is_default = 1, updated_at = ?, updated_by = ? WHERE id = ?').run(nowIso(), me.username, row.id);
+      db.exec('COMMIT');
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+    return ok(res, { id: row.id, isDefault: true });
+  }
+  if (p === '/api/ai/analyze' && method === 'POST') {
+    if (!aiAllowed) return bad(res, '没有使用 AI 分析的权限', 403);
+    const cfg = readAiConfig();
+    if (!aiConfigured(cfg)) return bad(res, 'AI 接口尚未配置，请联系超级管理员');
+    const customerId = String(body.customerId || '');
+    /* 登记 id 在汇总/多台账视图下同样带「台账键::」前缀，解析时去掉 */
+    const visitIds = (Array.isArray(body.visitIds) ? body.visitIds : []).map(function (x) {
+      const s = String(x || '');
+      const j = s.lastIndexOf('::');
+      return j > 0 ? s.slice(j + 2) : s;
+    }).filter(Boolean);
+    if (!customerId) return bad(res, '请选择项目');
+    if (!visitIds.length) return bad(res, '请至少选择一条登记记录');
+    const tgt = aiResolveTarget(me, isAdmin, body.scope, customerId, body.mine);
+    if (!tgt) return bad(res, '无权分析该台账的项目', 403);
+    const led = readLedger(tgt.owner, tgt.mine) || { regions: [], customers: [], visits: [] };
+    const rawCid = tgt.rawId;
+    const cust = (led.customers || []).filter(function (c) { return c && c.id === rawCid; })[0];
+    if (!cust) return bad(res, '项目不存在（台账可能已更新，请刷新页面）', 404);
+    const visits = (led.visits || []).filter(function (v) {
+      return v && v.customerId === rawCid && visitIds.indexOf(v.id) >= 0;
+    }).sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); });
+    if (!visits.length) return bad(res, '所选登记记录不存在（可能已被删除）', 404);
+    let promptText = '', promptId = '', promptName = '';
+    if (body.promptText !== undefined && String(body.promptText || '').trim()) {
+      promptText = String(body.promptText).trim();
+      if (promptText.length > 20000) return bad(res, '自定义提示词过长（最多 20000 字）');
+      promptName = '自定义提示词';
+    } else {
+      const pid = String(body.promptId || '');
+      let row = pid ? db.prepare('SELECT * FROM ai_prompts WHERE id = ?').get(pid) : null;
+      if (!row) row = db.prepare('SELECT * FROM ai_prompts WHERE is_default = 1').get();
+      if (!row) return bad(res, '尚未配置默认提示词，请先在「AI 分析配置」中设置');
+      promptId = row.id; promptName = row.name; promptText = row.content;
+    }
+    const region = (led.regions || []).filter(function (r) { return r && r.id === cust.regionId; })[0];
+    const crmRow = db.prepare('SELECT status, data FROM crm_matches WHERE customer_name = ?').get(cust.name) || null;
+    const today = new Date().toISOString().slice(0, 10);
+    const materials = aiBuildMaterials(cust, region ? region.name : '', visits, crmRow, cust.units);
+    const sys = promptText
+      .replace(/\{\{\s*customer_name\s*\}\}/g, cust.name || '')
+      .replace(/\{\{\s*region\s*\}\}/g, (region && region.name) || '资料未提供')
+      .replace(/\{\{\s*date\s*\}\}/g, today);
+    const messages = [{ role: 'system', content: sys }];
+    if (/\{\{\s*materials\s*\}\}/.test(sys)) {
+      messages[0].content = sys.replace(/\{\{\s*materials\s*\}\}/g, materials);
+    } else {
+      messages.push({ role: 'user', content: materials + '\n\n【任务】请依据以上资料，撰写《' + cust.name + ' 巡检分析报告》。' });
+    }
+    const r = await aiChat(cfg, messages);
+    if (!r.ok) return bad(res, 'AI 分析失败：' + r.error, 502);
+    const id = 'r' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
+    const at = nowIso();
+    const vids = visits.map(function (v) { return v.id; });
+    db.prepare('INSERT INTO ai_reports (id, username, customer_id, customer_name, visit_ids, visit_count, prompt_id, prompt_name, prompt_text, model, content, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(id, me.username, tgt.canonical, cust.name, JSON.stringify(vids), visits.length, promptId, promptName, promptText, cfg.model, r.content, at);
+    console.log('[ai] ' + me.username + ' 生成分析报告：' + cust.name + '（' + visits.length + ' 条登记，' + cfg.model + '，' + r.ms + 'ms）');
+    return ok(res, {
+      report: {
+        id: id, customerId: tgt.canonical, customerName: cust.name, visitIds: vids, visitCount: visits.length,
+        promptId: promptId, promptName: promptName, promptText: promptText, model: cfg.model,
+        content: r.content, createdAt: at, username: me.username
+      }
+    });
+  }
+  if (p === '/api/ai/reports' && method === 'GET') {
+    if (!aiAllowed) return bad(res, '没有使用 AI 分析的权限', 403);
+    const cidIn = String(url.searchParams.get('customerId') || '');
+    const qTgt = cidIn ? aiResolveTarget(me, isAdmin, url.searchParams.get('scope'), cidIn, false) : null;
+    const cid = qTgt ? qTgt.canonical : cidIn;
+    const rows = cid
+      ? db.prepare('SELECT id, customer_id, customer_name, visit_count, prompt_name, model, created_at FROM ai_reports WHERE username = ? AND customer_id = ? ORDER BY created_at DESC LIMIT 50').all(me.username, cid)
+      : db.prepare('SELECT id, customer_id, customer_name, visit_count, prompt_name, model, created_at FROM ai_reports WHERE username = ? ORDER BY created_at DESC LIMIT 50').all(me.username);
+    return ok(res, {
+      items: rows.map(function (x) {
+        return {
+          id: x.id, customerId: x.customer_id, customerName: x.customer_name, visitCount: x.visit_count,
+          promptName: x.prompt_name, model: x.model, createdAt: x.created_at
+        };
+      })
+    });
+  }
+  const mrp = /^\/api\/ai\/reports\/([A-Za-z0-9_-]{4,40})$/.exec(p);
+  if (mrp) {
+    if (!aiAllowed) return bad(res, '没有使用 AI 分析的权限', 403);
+    const row = db.prepare('SELECT * FROM ai_reports WHERE id = ? AND username = ?').get(mrp[1], me.username);
+    if (!row) return bad(res, '报告不存在或无权查看', 404);
+    if (method === 'DELETE') {
+      db.prepare('DELETE FROM ai_reports WHERE id = ? AND username = ?').run(row.id, me.username);
+      return ok(res, { deleted: true });
+    }
+    if (method !== 'GET') return bad(res, '方法不支持', 405);
+    let vids = [];
+    try { vids = JSON.parse(row.visit_ids || '[]') || []; } catch (e) {}
+    return ok(res, {
+      report: {
+        id: row.id, customerId: row.customer_id, customerName: row.customer_name, visitIds: vids,
+        visitCount: row.visit_count, promptId: row.prompt_id, promptName: row.prompt_name,
+        promptText: row.prompt_text, model: row.model, content: row.content,
+        createdAt: row.created_at, username: row.username
+      }
+    });
+  }
+
   /* ---------------- CRM 台账关联（询盘云/销售易） ---------------- */
   if (p === '/api/crm/config' && method === 'GET') {
     if (!isAdmin) return bad(res, '仅超级管理员可查看 CRM 配置', 403);
@@ -3971,9 +4459,9 @@ async function handleApi(req, res, url) {
     if (wxIn.err) return bad(res, wxIn.err);
     if (prev) db.prepare('DELETE FROM users WHERE username = ?').run(username);
     db.prepare(
-      'INSERT INTO users (username, name, role, status, note, salt, hash, must_change, created_at, source, perm, server_id, share_from, session_mins, hide_sensitive, name_cn, crm_visible, stat_visible, multi_ledger, wx_enabled, wx_cfg) ' +
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    ).run(username, name, role, 'active', String(body.note || ''), salt, hash, mustChange, (prev && prev.created_at) || nowIso(), source, perm, serverId, shareFrom, normSessionMins(body.sessionMins), body.hideSensitive ? 1 : 0, String(body.nameCn || '').trim(), body.crmVisible ? 1 : 0, body.statVisible ? 1 : 0, multiLedger, wxIn.enabled, JSON.stringify(wxIn.cfg));
+      'INSERT INTO users (username, name, role, status, note, salt, hash, must_change, created_at, source, perm, server_id, share_from, session_mins, hide_sensitive, name_cn, crm_visible, stat_visible, multi_ledger, wx_enabled, wx_cfg, ai_enabled) ' +
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run(username, name, role, 'active', String(body.note || ''), salt, hash, mustChange, (prev && prev.created_at) || nowIso(), source, perm, serverId, shareFrom, normSessionMins(body.sessionMins), body.hideSensitive ? 1 : 0, String(body.nameCn || '').trim(), body.crmVisible ? 1 : 0, body.statVisible ? 1 : 0, multiLedger, wxIn.enabled, JSON.stringify(wxIn.cfg), body.aiEnabled ? 1 : 0);
     setBindings(username, rs.servers);
     /* 共享成员不写数据（用的是 owner 的台账）；普通初始化才落 body.data */
     if (!shareFrom && body.data) writeLedger(username, sanitizeLedger(body.data), me.username);
@@ -4098,8 +4586,8 @@ async function handleApi(req, res, url) {
         wxNow = ensureWxInput(body.wx, parseCfg(row.wx_cfg));
         if (wxNow.err) return bad(res, wxNow.err);
       }
-      db.prepare('UPDATE users SET name = ?, role = ?, status = ?, note = ?, perm = ?, source = ?, server_id = ?, session_mins = ?, hide_sensitive = ?, name_cn = ?, crm_visible = ?, stat_visible = ?, multi_ledger = ?, wx_enabled = ?, wx_cfg = ? WHERE username = ?')
-        .run(name, role, status, note, perm, source, serverId, normSessionMins(body.sessionMins == null ? row.session_mins : body.sessionMins), body.hideSensitive == null ? (row.hide_sensitive ? 1 : 0) : (body.hideSensitive ? 1 : 0), body.nameCn == null ? (row.name_cn || '') : String(body.nameCn).trim(), body.crmVisible == null ? (row.crm_visible ? 1 : 0) : (body.crmVisible ? 1 : 0), body.statVisible == null ? (row.stat_visible ? 1 : 0) : (body.statVisible ? 1 : 0), multiNow, wxNow.enabled, JSON.stringify(wxNow.cfg), target);
+      db.prepare('UPDATE users SET name = ?, role = ?, status = ?, note = ?, perm = ?, source = ?, server_id = ?, session_mins = ?, hide_sensitive = ?, name_cn = ?, crm_visible = ?, stat_visible = ?, multi_ledger = ?, wx_enabled = ?, wx_cfg = ?, ai_enabled = ? WHERE username = ?')
+        .run(name, role, status, note, perm, source, serverId, normSessionMins(body.sessionMins == null ? row.session_mins : body.sessionMins), body.hideSensitive == null ? (row.hide_sensitive ? 1 : 0) : (body.hideSensitive ? 1 : 0), body.nameCn == null ? (row.name_cn || '') : String(body.nameCn).trim(), body.crmVisible == null ? (row.crm_visible ? 1 : 0) : (body.crmVisible ? 1 : 0), body.statVisible == null ? (row.stat_visible ? 1 : 0) : (body.statVisible ? 1 : 0), multiNow, wxNow.enabled, JSON.stringify(wxNow.cfg), body.aiEnabled == null ? (row.ai_enabled ? 1 : 0) : (body.aiEnabled ? 1 : 0), target);
       if (nextServers !== null) setBindings(target, nextServers);
       if (body.password != null && String(body.password).length) {
         const np = String(body.password);

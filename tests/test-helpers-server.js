@@ -44,6 +44,7 @@ function userView(u) {
     crmVisible: !!u.crmVisible,
     statVisible: !!u.statVisible,
     multiLedger: !!u.multiLedger,
+    aiEnabled: !!u.aiEnabled,
     /* 企业微信通知：桩里存明文，接口侧按真实服务端口径脱敏后回传 */
     wx: (function () {
       const w = u.wx || {};
@@ -143,6 +144,15 @@ function installApiStub(window, opts) {
     crmProgress: opts.crmProgress || null,  /* 检索进度：{running, stage, done, total, ...}（进度条用例） */
     crmStat: opts.crmStat || null,          /* 区域统计：{regions, cache:{region:{...}}, progress} */
     crmConfig: { loginName: '', password: '', intervalHours: 12 },
+    /* AI 分析（2026-12-25）：接口配置 / 提示词版本 / 报告 / 故障开关 */
+    ai: {
+      config: { baseUrl: '', apiKey: '', model: '', temperature: 0.3, maxTokens: 2048, timeoutSec: 120 },
+      prompts: [{
+        id: 'pdefault', name: '通用巡检分析（预置）', isDefault: true, updatedAt: '2026-12-25T09:00:00.000Z', updatedBy: 'system',
+        content: '你是巡检分析顾问。客户名称：{{customer_name}}，所属区域：{{region}}。依据客户现网信息、巡检登记信息与附件清单撰写报告。'
+      }],
+      reports: [], analyzeFail: false, testFail: false
+    },
     calls: []                               /* 调用记录：{path, method, body}（断言请求方法用） */
   };
   srv.wxLogs = {};                          /* 企业微信推送流水：username -> [{at,kind,ok,target,summary,err}] */
@@ -213,6 +223,31 @@ function installApiStub(window, opts) {
     const u = findUser(username);
     if (mine && hasMulti(u)) return mineKey(u.username);
     return dataOwner(username);
+  };
+  /* AI 分析：把前端当前视图里的项目 id 解析成台账（与内网服务端 aiResolveTarget 同口径） */
+  const aiResolveTarget = (auth, scope, customerId, mineFlag) => {
+    const isAdmin = auth.role === 'admin';
+    const self = auth.username;
+    const cid = String(customerId || '');
+    const sc = String(scope || '');
+    let key = '', rawId = cid;
+    const i = cid.lastIndexOf('::');
+    if (i > 0) { key = cid.slice(0, i); rawId = cid.slice(i + 2); }
+    if (!rawId) return null;
+    let owner = self, mine = !!mineFlag;
+    if (key) {
+      let kOwner = key, kMine = false;
+      if (/::mine$/.test(key)) { kOwner = key.slice(0, -6); kMine = true; }
+      if (kOwner !== self && !isAdmin) return null;
+      owner = kOwner; mine = kMine;
+    } else if (sc && sc !== '__all__') {
+      let sOwner = sc, sMine = false;
+      if (/::mine$/.test(sc)) { sOwner = sc.slice(0, -6); sMine = true; }
+      if (sOwner !== self && !isAdmin) return null;
+      owner = sOwner; mine = sMine;
+    }
+    const lk = ledgerKeyOf(owner, mine);
+    return { owner: owner, mine: mine, rawId: rawId, ledgerKey: lk, canonical: lk + '::' + rawId };
   };
   /* 敏感字段全隐（与两版真实服务端同口径）：hide_sensitive 账号的联系人/电话下发即 ****；地址照常 */
   const maskLedger = (d) => ({
@@ -706,6 +741,166 @@ function installApiStub(window, opts) {
       }
     }
 
+    /* ---------- AI 分析报告（2026-12-25） ---------- */
+    const aiOn = auth.role === 'admin' || !!auth.aiEnabled;
+    const aiPath = p.split('?')[0];
+    if (aiPath === '/ai/status' && method === 'GET') {
+      const c = srv.ai.config;
+      const def = srv.ai.prompts.filter(x => x.isDefault)[0] || null;
+      return ok({
+        enabled: aiOn, admin: auth.role === 'admin', configured: !!(c.baseUrl && c.model), model: c.model || '',
+        defaultPrompt: def ? { id: def.id, name: def.name } : null, promptCount: srv.ai.prompts.length
+      });
+    }
+    if (aiPath === '/ai/config') {
+      if (auth.role !== 'admin') return bad('仅超级管理员可查看 AI 接口配置', 403);
+      const c = srv.ai.config;
+      const view = () => ({
+        baseUrl: c.baseUrl, model: c.model, temperature: c.temperature, maxTokens: c.maxTokens, timeoutSec: c.timeoutSec,
+        configured: !!(c.baseUrl && c.model), hasKey: !!c.apiKey,
+        keyHint: c.apiKey ? ('已设置（尾号 ' + c.apiKey.slice(-4) + '）') : '未设置'
+      });
+      if (method === 'GET') return ok(view());
+      if (method === 'PUT') {
+        if (body.baseUrl !== undefined) c.baseUrl = String(body.baseUrl || '').trim().replace(/\/+$/, '');
+        if (body.apiKey !== undefined && String(body.apiKey).trim()) c.apiKey = String(body.apiKey).trim();
+        else if (body.clearKey) c.apiKey = '';
+        if (body.model !== undefined) c.model = String(body.model || '').trim();
+        if (body.temperature !== undefined) c.temperature = Number(body.temperature);
+        if (body.maxTokens !== undefined) c.maxTokens = Number(body.maxTokens);
+        if (body.timeoutSec !== undefined) c.timeoutSec = Number(body.timeoutSec);
+        srv.calls.push({ path: p, method: method, body: body });
+        return ok(view());
+      }
+      return bad('方法不支持', 405);
+    }
+    if (aiPath === '/ai/test' && method === 'POST') {
+      if (auth.role !== 'admin') return bad('仅超级管理员可测试 AI 接口', 403);
+      const c = srv.ai.config;
+      if (!(body.baseUrl || c.baseUrl) || !(body.model || c.model)) return bad('请先填写接口地址与模型名称');
+      if (srv.ai.testFail) return bad('连接失败：mock 不可达', 502);
+      return ok({ reply: '连接正常', latencyMs: 12 });
+    }
+    if (aiPath === '/ai/prompts' && method === 'GET') {
+      if (!aiOn) return bad('没有使用 AI 分析的权限', 403);
+      const sorted = srv.ai.prompts.slice().sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0));
+      return ok({ items: sorted.map(x => Object.assign({}, x)) });
+    }
+    if (aiPath === '/ai/prompts' && method === 'POST') {
+      if (auth.role !== 'admin') return bad('仅超级管理员可维护提示词版本', 403);
+      const name = String(body.name || '').trim();
+      const content = String(body.content || '').trim();
+      if (!name) return bad('请填写版本名称');
+      if (content.length < 10) return bad('提示词内容过短（至少 10 个字）');
+      const wantDef = !!body.isDefault || !srv.ai.prompts.length;
+      if (wantDef) srv.ai.prompts.forEach(x => { x.isDefault = false; });
+      const id = 'p' + Date.now().toString(36) + srv.ai.prompts.length;
+      srv.ai.prompts.push({ id: id, name: name, content: content, isDefault: wantDef, updatedAt: '2026-12-25T10:00:00.000Z', updatedBy: auth.username });
+      srv.calls.push({ path: p, method: method, body: body });
+      return ok({ id: id, isDefault: wantDef });
+    }
+    const mpr = /^\/ai\/prompts\/([A-Za-z0-9_-]+)$/.exec(aiPath);
+    if (mpr) {
+      if (auth.role !== 'admin') return bad('仅超级管理员可维护提示词版本', 403);
+      const row = srv.ai.prompts.filter(x => x.id === mpr[1])[0];
+      if (!row) return bad('提示词版本不存在', 404);
+      if (method === 'PUT') {
+        if (body.name !== undefined && String(body.name).trim()) row.name = String(body.name).trim();
+        if (body.content !== undefined && String(body.content).trim()) row.content = String(body.content).trim();
+        if (body.isDefault === true) { srv.ai.prompts.forEach(x => { x.isDefault = false; }); row.isDefault = true; }
+        else if (body.isDefault === false) row.isDefault = false;
+        row.updatedAt = '2026-12-25T11:00:00.000Z';
+        return ok({ id: row.id, isDefault: !!row.isDefault });
+      }
+      if (method === 'DELETE') {
+        if (row.isDefault) return bad('默认版本不能删除，请先把其他版本设为默认');
+        srv.ai.prompts = srv.ai.prompts.filter(x => x.id !== row.id);
+        return ok({ deleted: true });
+      }
+    }
+    const mpd = /^\/ai\/prompts\/([A-Za-z0-9_-]+)\/default$/.exec(aiPath);
+    if (mpd && method === 'POST') {
+      if (auth.role !== 'admin') return bad('仅超级管理员可设置默认提示词', 403);
+      const row = srv.ai.prompts.filter(x => x.id === mpd[1])[0];
+      if (!row) return bad('提示词版本不存在', 404);
+      srv.ai.prompts.forEach(x => { x.isDefault = false; });
+      row.isDefault = true;
+      return ok({ id: row.id, isDefault: true });
+    }
+    if (aiPath === '/ai/analyze' && method === 'POST') {
+      if (!aiOn) return bad('没有使用 AI 分析的权限', 403);
+      const c = srv.ai.config;
+      if (!(c.baseUrl && c.model)) return bad('AI 接口尚未配置，请联系超级管理员');
+      const cid = String(body.customerId || '');
+      const vids = (Array.isArray(body.visitIds) ? body.visitIds : []).map(x => {
+        const s = String(x || '');
+        const j = s.lastIndexOf('::');
+        return j > 0 ? s.slice(j + 2) : s;
+      }).filter(Boolean);
+      if (!vids.length) return bad('请至少选择一条登记记录');
+      const tgt = aiResolveTarget(auth, body.scope, cid, body.mine);
+      if (!tgt) return bad('无权分析该台账的项目', 403);
+      const led = srv.ledgers[tgt.ledgerKey] || { regions: [], customers: [], visits: [] };
+      const cust = (led.customers || []).filter(x => x.id === tgt.rawId)[0];
+      if (!cust) return bad('项目不存在（台账可能已更新，请刷新页面）', 404);
+      const visits = (led.visits || []).filter(v => v.customerId === tgt.rawId && vids.indexOf(v.id) >= 0)
+        .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+      if (!visits.length) return bad('所选登记记录不存在（可能已被删除）', 404);
+      let pText = '', pId = '', pName = '';
+      if (body.promptText !== undefined && String(body.promptText || '').trim()) {
+        pText = String(body.promptText).trim(); pName = '自定义提示词';
+      } else {
+        const row = (body.promptId ? srv.ai.prompts.filter(x => x.id === body.promptId)[0] : null)
+          || srv.ai.prompts.filter(x => x.isDefault)[0];
+        if (!row) return bad('尚未配置默认提示词，请先在「AI 分析配置」中设置');
+        pId = row.id; pName = row.name; pText = row.content;
+      }
+      if (srv.ai.analyzeFail) return bad('AI 分析失败：接口返回 500：mock upstream boom', 502);
+      const id = 'r' + Date.now().toString(36) + srv.ai.reports.length;
+      const content = '## 一、项目概况\n- ' + cust.name + '：共分析 ' + visits.length + ' 条登记记录\n\n## 五、后续建议\n1. 建议一';
+      const rep = {
+        id: id, username: auth.username, customerId: tgt.canonical, customerName: cust.name,
+        visitIds: visits.map(v => v.id), visitCount: visits.length, promptId: pId, promptName: pName,
+        promptText: pText, model: c.model, content: content, createdAt: '2026-12-25T10:30:00.000Z'
+      };
+      srv.ai.reports.unshift(rep);
+      srv.calls.push({ path: p, method: method, body: body });
+      return ok({ report: rep });
+    }
+    if (aiPath === '/ai/reports' && method === 'GET') {
+      if (!aiOn) return bad('没有使用 AI 分析的权限', 403);
+      const qs = p.indexOf('?') >= 0 ? p.slice(p.indexOf('?') + 1) : '';
+      let cid = '', scopeQ = '';
+      qs.split('&').forEach(function (kv) {
+        const i = kv.indexOf('=');
+        if (i <= 0) return;
+        const k = kv.slice(0, i), v = decodeURIComponent(kv.slice(i + 1));
+        if (k === 'customerId') cid = v;
+        else if (k === 'scope') scopeQ = v;
+      });
+      if (cid) {
+        const qt = aiResolveTarget(auth, scopeQ, cid, false);
+        cid = qt ? qt.canonical : cid;
+      }
+      const items = srv.ai.reports
+        .filter(x => x.username === auth.username && (!cid || x.customerId === cid))
+        .map(x => ({ id: x.id, customerId: x.customerId, customerName: x.customerName, visitCount: x.visitCount,
+          promptName: x.promptName, model: x.model, createdAt: x.createdAt }));
+      return ok({ items: items });
+    }
+    const mrp = /^\/ai\/reports\/([A-Za-z0-9_-]+)$/.exec(aiPath);
+    if (mrp) {
+      if (!aiOn) return bad('没有使用 AI 分析的权限', 403);
+      const row = srv.ai.reports.filter(x => x.id === mrp[1] && x.username === auth.username)[0];
+      if (!row) return bad('报告不存在或无权查看', 404);
+      if (method === 'DELETE') {
+        srv.ai.reports = srv.ai.reports.filter(x => x !== row);
+        return ok({ deleted: true });
+      }
+      if (method === 'GET') return ok({ report: row });
+      return bad('方法不支持', 405);
+    }
+
     if (p === '/users' && method === 'GET') {
       if (auth.role !== 'admin') return bad('仅超级管理员可查看用户列表', 403);
       return ok({ users: srv.users.map(viewOf) });
@@ -756,7 +951,8 @@ function installApiStub(window, opts) {
         /* 多台账：处在共享关系里的非超管账号才有第二份台账（借入 = 设了共享来源；借出 = 有下家） */
         multiLedger: !!(body.role !== 'admin' && body.multiLedger &&
           (shareFrom || srv.users.some(x => (x.shareFrom || '') === un))),
-        wx: wxNew
+        wx: wxNew,
+        aiEnabled: !!body.aiEnabled
       };
       srv.users.push(nu);
       if (!shareFrom && body.data) srv.ledgers[un] = body.data;
@@ -807,6 +1003,7 @@ function installApiStub(window, opts) {
         if (body.nameCn !== undefined) t.nameCn = String(body.nameCn || '').trim();
         if (body.crmVisible !== undefined) t.crmVisible = !!body.crmVisible;
         if (body.statVisible !== undefined) t.statVisible = !!body.statVisible;
+        if (body.aiEnabled !== undefined) t.aiEnabled = !!body.aiEnabled;
         /* 多台账：既没借入也没借出，或降级为超管时强制关闭 */
         if (body.multiLedger !== undefined) {
           t.multiLedger = !!(body.multiLedger && t.role !== 'admin' && (t.shareFrom || sharedTo(t).length));
