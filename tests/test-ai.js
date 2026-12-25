@@ -306,6 +306,12 @@ const llmServer = http.createServer(function (rq, rs) {
       /assets\/ai\.js\?v=\d+/.test(page.text) && /assets\/ai\.css\?v=\d+/.test(page.text) && /assets\/ov-drill\.js\?v=\d+/.test(page.text));
     check('页面引用登录页新资源',
       /login-art\.gif/.test(page.text) && /auth\.css\?v=\d+/.test(page.text));
+    const side = (page.text.match(/<div class="auth-side">[\s\S]*?<\/div>\s*<div class="auth-main">/) || [''])[0];
+    check('登录页侧栏为「客户巡检管理看板」且无「运营中心」',
+      /<h1>客户巡检管理看板<\/h1>/.test(side) && !/运营中心/.test(side));
+    check('登录页侧栏底部为行政区划声明',
+      /系统内行政区划轮廓取自公开数据并已简化，仅供内部参考，不作为权属界线的法定依据；\s*国界、领海及未定界区域以国家标准地图为准。/.test(side));
+    check('登录页无版权备案栏', !/京ICP备|All rights reserved|版权所有/.test(page.text));
   } catch (e) {
     check('测试过程未抛异常', false, (e && e.stack ? e.stack : String(e)).slice(0, 400));
   }
