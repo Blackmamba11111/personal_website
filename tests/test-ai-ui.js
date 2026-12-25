@@ -1,8 +1,8 @@
 /* ============================================================
    test-ai-ui.js —— AI 分析面板 / 配置页 / 区域覆盖下钻（2026-12-25）
-     · 总览页注入「AI 分析报告」卡片：区域 → 项目 → 勾选登记 → 生成 → 回看历史
+     · 顶栏「导出报表」右侧「AI 分析报告」按钮 → 弹窗：区域 → 项目 → 勾选登记 → 生成 → 回看历史
      · 超管配置页：接口配置保存 / 测试连接 / 提示词版本（新建·默认·删除）/ 用户分配
-     · 未分配权限的用户看不到卡片与入口
+     · 未分配权限的用户看不到顶栏按钮与入口
      · 总览「区域覆盖」点区域行 → 已完成 / 未完成巡检分组弹窗
    ============================================================ */
 const fs = require('fs');
@@ -77,11 +77,17 @@ function click(w, el) {
   const C1 = cidOf('甲银行'), C2 = cidOf('乙银行');
   const V1 = vidOf(C1, '2026-10-05'), V2 = vidOf(C1, '2026-07-08');
 
-  /* ---------- 1. 入口与卡片注入 ---------- */
+  /* ---------- 1. 入口与弹窗注入 ---------- */
   check('超管菜单注入「AI 分析报告」入口', !!id('umAi') && /AI 分析/.test(id('umAi').textContent));
   check('超管菜单注入「AI 分析配置」入口', !!id('umAiCfg'));
+  const topBtn = id('btnAiReport');
+  check('顶栏「导出报表」右侧注入 AI 分析报告按钮', !!topBtn && topBtn.previousElementSibling === id('btnExport') && /AI 分析报告/.test(topBtn.textContent));
+  check('总览页不再内嵌 AI 分析卡片', !d.querySelector('#overviewView .page-body #aiCard'));
+  check('AI 弹窗默认关闭', !!id('maskAiReport') && !id('maskAiReport').classList.contains('on'));
+  click(w, topBtn);
+  await tick(100);
+  check('点顶栏按钮打开 AI 分析弹窗', id('maskAiReport').classList.contains('on') && !!id('maskAiReport').querySelector('#aiCard'));
   const card = id('aiCard');
-  check('总览页注入 AI 分析卡片', !!card && !!d.querySelector('#overviewView .page-body #aiCard'));
   check('卡片含区域/搜索/项目/登记/提示词/生成按钮',
     !!id('aiRegion') && !!id('aiSearch') && !!id('aiProjs') && !!id('aiVisits') && !!id('aiPromptSel') && !!id('aiRun'));
   check('未配置接口时给出提示', /尚未配置/.test(id('aiCardHint').textContent), id('aiCardHint').textContent);
@@ -132,6 +138,9 @@ function click(w, el) {
   click(w, id('aiPickNone'));
   await tick(60);
   check('清空后全部取消', !vcb()[0].checked && !vcb()[1].checked);
+  click(w, id('aiModalClose'));
+  await tick(40);
+  check('点关闭按钮关闭 AI 弹窗', !id('maskAiReport').classList.contains('on'));
 
   /* ---------- 4. 管理页：接口配置 ---------- */
   click(w, id('umAiCfg'));
@@ -219,6 +228,9 @@ function click(w, el) {
   check('返回关闭配置页', !id('aiCfgView').classList.contains('on'));
 
   /* ---------- 7. 生成分析报告 ---------- */
+  click(w, id('btnAiReport'));
+  await tick(100);
+  check('重新打开 AI 弹窗', id('maskAiReport').classList.contains('on'));
   const projBtn2 = Array.prototype.filter.call(id('aiProjs').querySelectorAll('.ai-proj'), b => b.getAttribute('data-cid') === C1)[0];
   click(w, projBtn2);
   await tick(100);
@@ -273,6 +285,10 @@ function click(w, el) {
     id('aiStatus').textContent);
   srv.ai.analyzeFail = false;
 
+  click(w, id('aiModalClose'));
+  await tick(40);
+  check('关闭 AI 弹窗后再切总览', !id('maskAiReport').classList.contains('on'));
+
   /* ---------- 8. 区域覆盖下钻 ---------- */
   const nav = d.querySelector('[data-nav="overview"]');
   click(w, nav);
@@ -315,7 +331,7 @@ function click(w, el) {
   w2.eval(AI_JS);
   w2.eval(OV_JS);
   await tick(200);
-  check('未分配用户：不注入 AI 卡片', !d2.getElementById('aiCard'));
+  check('未分配用户：顶栏无 AI 按钮、无弹窗', !d2.getElementById('btnAiReport') && !d2.getElementById('maskAiReport'));
   check('未分配用户：菜单无 AI 入口', !d2.getElementById('umAi') && !d2.getElementById('umAiCfg'));
   check('未分配用户：status.enabled=false', w2.__ai && w2.__ai.state.status && w2.__ai.state.status.enabled === false,
     JSON.stringify(w2.__ai && w2.__ai.state.status));

@@ -3,9 +3,15 @@
  * 色值一律走看板令牌（--surface / --line / --ink / --brand / --ok / --warn / --danger）。
  */
 
-/* ---------- 总览页 · AI 分析卡片 ---------- */
-/* 总览 .ov-body 是 height:100% 的纵向 flex，子项默认可压缩；
-   卡片内容会随选择项目/生成报告变高，这里禁止压缩，超出由 .page-body 滚动 */
+/* ---------- AI 分析报告弹窗（顶栏「导出报表」右侧入口） ---------- */
+.ai-modal{max-width:1080px;width:calc(100vw - 48px);}
+.ai-modal .modal-head{align-items:center;}
+.ai-modal .modal-head .sub{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.ai-modal-body{padding:0;overflow-y:auto;}
+.ai-modal-body .ai-card{display:block;flex:0 0 auto;margin-bottom:0;}
+.ai-modal-body .ai-projs{max-height:420px;}
+
+/* ---------- AI 分析报告内容 ---------- */
 .ai-card{flex:0 0 auto; margin-bottom:0;}
 .ai-wrap{display:grid;grid-template-columns:minmax(220px,290px) minmax(0,1fr);gap:14px;padding:12px 14px 14px;}
 

@@ -110,13 +110,7 @@
       b.type = 'button'; b.id = 'umAi'; b.textContent = 'AI 分析报告';
       b.addEventListener('click', function () {
         menu.classList.remove('on');
-        var nav = document.querySelector('#navSeg button[data-nav="overview"]');
-        if (nav) nav.click();
-        else { var v = el('overviewView'); if (v) v.classList.add('on'); }
-        setTimeout(function () {
-          var c = el('aiCard');
-          if (c && c.scrollIntoView) c.scrollIntoView({ block: 'start' });
-        }, 80);
+        openAiReport();
       });
       menu.insertBefore(b, crm || el('umLogs'));
     }
@@ -130,13 +124,29 @@
     if (!S.status.admin && el('umAiCfg')) el('umAiCfg').parentNode.removeChild(el('umAiCfg'));
   }
 
-  /* ================= 总览页 · AI 分析卡片 ================= */
+  /* ================= 顶栏入口（导出报表右侧） ================= */
+
+  function injectTopbar() {
+    var ex = el('btnExport');
+    if (!ex || !ex.parentNode) return;
+    var b = el('btnAiReport');
+    if (S.status && S.status.enabled) {
+      if (!b) {
+        b = document.createElement('button');
+        b.type = 'button'; b.id = 'btnAiReport'; b.className = 'btn';
+        b.textContent = 'AI 分析报告';
+        b.title = '按项目历次登记记录生成 AI 分析报告';
+        b.addEventListener('click', openAiReport);
+        ex.parentNode.insertBefore(b, ex.nextSibling);
+      }
+    } else if (b && b.parentNode) {
+      b.parentNode.removeChild(b);
+    }
+  }
+
+  /* ================= AI 分析报告弹窗（不再嵌在总览页） ================= */
 
   var CARD_HTML = ''
-    + '<div class="ov-card-hd">'
-    +   '<h3>AI 分析报告</h3>'
-    +   '<span class="hint" id="aiCardHint">选择区域与项目，勾选历次登记记录后生成分析</span>'
-    + '</div>'
     + '<div class="ai-wrap">'
     +   '<div class="ai-side">'
     +     '<div class="ai-row"><label class="ai-lab" for="aiRegion">区域</label>'
@@ -172,33 +182,51 @@
     +   '</div>'
     + '</div>';
 
-  function ensureCard() {
-    if (el('aiCard')) return;
-    var body = document.querySelector('#overviewView .page-body');
-    if (!body) return;
-    var sec = document.createElement('section');
-    sec.className = 'ov-card ai-card';
-    sec.id = 'aiCard';
-    sec.innerHTML = CARD_HTML;
-    body.insertBefore(sec, body.firstChild);
+  var MODAL_HTML = ''
+    + '<div class="mask high ai-mask" id="maskAiReport">'
+    +   '<div class="modal ai-modal">'
+    +     '<div class="modal-head">'
+    +       '<h3>AI 分析报告</h3>'
+    +       '<div class="sub" id="aiCardHint">选择区域与项目，勾选历次登记记录后生成分析</div>'
+    +       '<button type="button" class="icon-btn" id="aiModalClose" title="关闭">✕</button>'
+    +     '</div>'
+    +     '<div class="modal-body ai-modal-body">'
+    +       '<section class="ai-card" id="aiCard">' + CARD_HTML + '</section>'
+    +     '</div>'
+    +   '</div>'
+    + '</div>';
+
+  function ensureModal() {
+    if (el('maskAiReport')) return;
+    var wrap = document.createElement('div');
+    wrap.innerHTML = MODAL_HTML;
+    var m = wrap.firstChild;
+    document.body.appendChild(m);
     bindCard();
-    watchOverview();
+    var close = el('aiModalClose');
+    if (close) close.addEventListener('click', closeAiReport);
+    /* 点遮罩空白处关闭（只认按在遮罩本身，避免拖选文本时误关） */
+    m.addEventListener('mousedown', function (e) { if (e.target === m) closeAiReport(); });
+    document.addEventListener('keydown', function (e) {
+      if ((e.key === 'Escape' || e.keyCode === 27) && m.classList.contains('on')) closeAiReport();
+    });
   }
 
-  function watchOverview() {
-    var v = el('overviewView');
-    if (!v || v.__aiWatched) return;
-    v.__aiWatched = true;
-    var wasOn = v.classList.contains('on');
-    try {
-      new MutationObserver(function () {
-        var on = v.classList.contains('on');
-        if (on && !wasOn) renderCard();
-        wasOn = on;
-      }).observe(v, { attributes: true, attributeFilter: ['class'] });
-    } catch (e) {}
-    var q = el('ovQuarter');
-    if (q) q.addEventListener('change', function () { if (v.classList.contains('on')) renderCard(); });
+  function openAiReport() {
+    if (!S.status || !S.status.enabled) return;
+    ensureModal();
+    var m = el('maskAiReport');
+    if (m) m.classList.add('on');
+    renderCard();
+    loadPrompts(true).then(function () {
+      if (el('aiPromptText')) { fillPromptText(); renderWork(); }
+      updateRunState();
+    });
+  }
+
+  function closeAiReport() {
+    var m = el('maskAiReport');
+    if (m) m.classList.remove('on');
   }
 
   function bindCard() {
@@ -826,21 +854,24 @@
   /* ================= 登录态同步 ================= */
 
   function sync() {
-    if (!B.user()) { S.status = null; return; }
+    if (!B.user()) { S.status = null; injectTopbar(); closeAiReport(); return; }
     api('/ai/status').then(function (r) {
       if (!r.ok || !r.data) return;
       S.status = r.data;
       injectMenu();
+      injectTopbar();
       if (S.status.enabled) {
-        ensureCard();
-        renderCard();
+        ensureModal();
         loadPrompts(true).then(function () {
           if (el('aiPromptText')) { fillPromptText(); renderWork(); }
           updateRunState();
+          var m = el('maskAiReport');
+          if (m && m.classList.contains('on')) renderCard();
         });
       } else {
-        var c = el('aiCard');
-        if (c && c.parentNode) c.parentNode.removeChild(c);
+        closeAiReport();
+        var m = el('maskAiReport');
+        if (m && m.parentNode) m.parentNode.removeChild(m);
       }
     });
   }
@@ -863,13 +894,6 @@
   function boot() {
     watchAuth();
     sync();
-    /* 数据变更（保存台账 / 轮询刷新）后，若总览正开着就重画项目与登记 */
-    document.addEventListener('click', function (e) {
-      if (!e.target || !e.target.closest) return;
-      if (e.target.closest('#navSeg button[data-nav="overview"]')) {
-        setTimeout(function () { if (S.status && S.status.enabled) renderCard(); }, 50);
-      }
-    });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
@@ -878,6 +902,7 @@
   /* 测试与调试钩子 */
   window.__ai = {
     state: S, sync: sync, openCfg: openCfg, closeCfg: closeCfg, mdToHtml: mdToHtml,
-    renderCard: renderCard, renderWork: renderWork, runAnalyze: runAnalyze
+    renderCard: renderCard, renderWork: renderWork, runAnalyze: runAnalyze,
+    open: openAiReport, close: closeAiReport
   };
 })();
