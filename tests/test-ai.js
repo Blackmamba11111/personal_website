@@ -313,6 +313,12 @@ const llmServer = http.createServer(function (rq, rs) {
       /class="auth-art" src="assets\/login-art\.gif"/.test(authHtml));
     check('登录页标题为「客户巡检管理看板」且无「运营中心」',
       /<h1>客户巡检管理看板<\/h1>/.test(authHtml) && !/运营中心/.test(authHtml));
+    check('登录页品牌标为 ZDNS（assets/zlogo.png），不再是「巡」方块',
+      /<img class="auth-logo" src="assets\/zlogo\.png" alt="ZDNS">/.test(authHtml) && !/class="alogo"/.test(authHtml));
+    check('登录卡片位于动图右侧（动图在左、卡片在右）',
+      authHtml.indexOf('class="auth-art"') > 0 && authHtml.indexOf('class="auth-art"') < authHtml.indexOf('class="auth-card"'));
+    const zlogo = await req('GET', '/assets/zlogo.png');
+    check('assets/zlogo.png 可访问', zlogo.status === 200 && zlogo.text.length > 1000, zlogo.status + ' ' + zlogo.text.length);
     check('深色信息栏已移除（无 auth-side / 系统状态 / 底图坐标系）',
       !/auth-side/.test(authHtml) && !/系统状态/.test(authHtml) && !/底图坐标系/.test(authHtml) && !/auth-ro/.test(authHtml));
     check('登录页底部为行政区划声明条',

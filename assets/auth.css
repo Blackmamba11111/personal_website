@@ -160,7 +160,7 @@
 
 /* ==================== 登录页换肤（2026-12-25，对齐 opLogin） ====================
    风格与底色对齐统一认证门户 opLogin：浅蓝等距纹理背景（assets/login-bg.jpg），
-   居中「白色登录卡片（账号登录）+ 右侧动态插画（assets/login-art.gif）」，
+   居中「左侧动态插画（assets/login-art.gif）+ 右侧白色登录卡片（账号登录）」，
    页面底部一行半透明声明条。auth.css 在页面内联样式之后加载，同优先级可覆盖 .auth。 */
 .auth{
   justify-content:center;
@@ -176,14 +176,9 @@
   box-shadow:0 15.3px 22.9px rgba(47,46,63,.07);
 }
 
-/* 标题行：logo | 客户巡检管理看板（opLogin 为 logo.png | 运营中心） */
+/* 标题行：ZDNS logo | 客户巡检管理看板（opLogin 为 logo.png | 运营中心） */
 .auth-brand{display:flex;align-items:center;}
-.auth-brand .alogo{
-  width:28px; height:28px; flex:0 0 28px; margin-right:12px; border-radius:7px;
-  display:grid; place-items:center; color:#fff; font-size:14px; font-weight:700;
-  font-family:var(--font-mono);
-  background:linear-gradient(135deg,#3ec5ff 0,#0065ff 100%);
-}
+.auth-brand .auth-logo{height:23px;width:auto;flex:0 0 auto;margin-right:12px;display:block;}
 .auth-brand .auth-bar{font-style:normal; font-size:16px; line-height:1; color:#81b3ff; margin-right:12px;}
 .auth-brand h1{margin:0; font-size:18px; font-weight:700; line-height:23px; color:#0065ff; letter-spacing:.01em;}
 
@@ -215,7 +210,7 @@
 .auth-btn.ghost:hover{background:#f5f9ff;border-color:#0065ff;box-shadow:none;}
 .auth-or{color:#909399;}
 
-/* 右侧动态插画（opLogin 右栏 768×396） */
+/* 动态插画（opLogin 右栏同款 768×396），整体置于登录卡片左侧 */
 .auth-art{
   width:768px; height:auto; max-width:min(46vw,768px); max-height:46vh; flex:0 1 auto;
   object-fit:contain; display:block;
