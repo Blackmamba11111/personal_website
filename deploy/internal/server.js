@@ -953,6 +953,134 @@ const AI_DEFAULT_PROMPT = `你是一名资深的政企客户巡检与运维分�
 所属区域：{{region}}
 生成日期：{{date}}`;
 
+/* 预置模型服务商（均按 OpenAI 兼容协议接入）。
+   models 只是内置的常用候选；管理员可点「更新模型列表」，由服务端按各平台开放接口
+   （GET {baseUrl}/models，Gemini / Anthropic 走各自的原生列表接口）实时拉取并缓存到
+   ai_config.models，避免模型清单过时。 */
+const AI_PROVIDERS = [
+  {
+    id: 'deepseek', name: 'DeepSeek 深度求索', baseUrl: 'https://api.deepseek.com/v1',
+    models: ['deepseek-chat', 'deepseek-reasoner'], defaultModel: 'deepseek-chat',
+    docs: 'https://api-docs.deepseek.com/zh-cn/', keyUrl: 'https://platform.deepseek.com/api_keys',
+    note: 'OpenAI 兼容，支持从 /models 自动拉取'
+  },
+  {
+    id: 'dashscope', name: '阿里云百炼 · 通义千问', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    models: ['qwen-max', 'qwen-plus', 'qwen-turbo', 'qwen-long', 'qwq-plus'], defaultModel: 'qwen-plus',
+    docs: 'https://help.aliyun.com/zh/model-studio/developer-reference/compatibility-of-openai-with-dashscope',
+    keyUrl: 'https://bailian.console.aliyun.com/?apiKey=1',
+    note: '百炼兼容模式，支持从 /models 自动拉取'
+  },
+  {
+    id: 'moonshot', name: '月之暗面 Kimi', baseUrl: 'https://api.moonshot.cn/v1',
+    models: ['kimi-latest', 'moonshot-v1-8k', 'moonshot-v1-32k', 'moonshot-v1-128k'], defaultModel: 'kimi-latest',
+    docs: 'https://platform.moonshot.cn/docs/api/chat', keyUrl: 'https://platform.moonshot.cn/console/api-keys',
+    note: 'OpenAI 兼容，支持从 /models 自动拉取'
+  },
+  {
+    id: 'zhipu', name: '智谱 AI · GLM', baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+    models: ['glm-4-plus', 'glm-4-air', 'glm-4-flash', 'glm-4-long'], defaultModel: 'glm-4-plus',
+    docs: 'https://docs.bigmodel.cn/cn/guide/develop/openai/introduction',
+    keyUrl: 'https://open.bigmodel.cn/usercenter/apikeys',
+    note: 'OpenAI 兼容，支持从 /models 自动拉取'
+  },
+  {
+    id: 'doubao', name: '火山方舟 · 豆包', baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
+    models: ['doubao-seed-1-6-250615', 'doubao-seed-1-6-flash-250615', 'doubao-1-5-pro-32k-250115', 'doubao-1-5-lite-16k-250415'],
+    defaultModel: 'doubao-seed-1-6-250615',
+    docs: 'https://www.volcengine.com/docs/82379/1330626',
+    keyUrl: 'https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey',
+    note: '可填模型 ID，也可填控制台创建的接入点 ID（ep-…）；支持从 /models 自动拉取'
+  },
+  {
+    id: 'qianfan', name: '百度千帆 · 文心', baseUrl: 'https://qianfan.baidubce.com/v2',
+    models: ['ernie-4.5-turbo-128k', 'ernie-4.5-8k-preview', 'ernie-4.0-turbo-8k', 'ernie-speed-128k'],
+    defaultModel: 'ernie-4.5-turbo-128k',
+    docs: 'https://cloud.baidu.com/doc/qianfan-api/s/3m7of64lb',
+    keyUrl: 'https://console.bce.baidu.com/qianfan/ais/console/applicationConsole/application',
+    note: '千帆 V2 兼容接口（API Key 鉴权）；模型名以控制台为准，可尝试更新列表'
+  },
+  {
+    id: 'hunyuan', name: '腾讯混元', baseUrl: 'https://api.hunyuan.cloud.tencent.com/v1',
+    models: ['hunyuan-turbos-latest', 'hunyuan-large', 'hunyuan-standard'], defaultModel: 'hunyuan-turbos-latest',
+    docs: 'https://cloud.tencent.com/document/product/1729/111007',
+    keyUrl: 'https://console.cloud.tencent.com/hunyuan/api-key',
+    note: 'OpenAI 兼容'
+  },
+  {
+    id: 'minimax', name: 'MiniMax', baseUrl: 'https://api.minimaxi.com/v1',
+    models: ['MiniMax-M1', 'MiniMax-Text-01', 'abab6.5s-chat'], defaultModel: 'MiniMax-M1',
+    docs: 'https://platform.minimaxi.com/docs/api-reference/text-openai-api',
+    keyUrl: 'https://platform.minimaxi.com/user-center/basic-information/interface-key',
+    note: 'OpenAI 兼容'
+  },
+  {
+    id: 'siliconflow', name: '硅基流动 SiliconFlow', baseUrl: 'https://api.siliconflow.cn/v1',
+    models: ['deepseek-ai/DeepSeek-V3', 'deepseek-ai/DeepSeek-R1', 'Qwen/Qwen2.5-72B-Instruct', 'Qwen/Qwen2.5-32B-Instruct'],
+    defaultModel: 'deepseek-ai/DeepSeek-V3',
+    docs: 'https://docs.siliconflow.cn/cn/api-reference/chat-completions/chat-completions',
+    keyUrl: 'https://cloud.siliconflow.cn/account/ak',
+    note: 'OpenAI 兼容，支持从 /models 自动拉取（模型较多，已过滤向量/语音/图像类）'
+  },
+  {
+    id: 'openai', name: 'OpenAI', baseUrl: 'https://api.openai.com/v1',
+    models: ['gpt-4o', 'gpt-4o-mini', 'gpt-4.1', 'gpt-4.1-mini', 'o4-mini'], defaultModel: 'gpt-4o-mini',
+    docs: 'https://platform.openai.com/docs/api-reference/chat', keyUrl: 'https://platform.openai.com/api-keys',
+    note: 'OpenAI 官方接口，支持从 /models 自动拉取'
+  },
+  {
+    id: 'gemini', name: 'Google Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    models: ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.0-flash'], defaultModel: 'gemini-2.5-flash',
+    listUrl: 'https://generativelanguage.googleapis.com/v1beta/models?key={key}&pageSize=200', listAuth: 'query', listParse: 'gemini',
+    docs: 'https://ai.google.dev/gemini-api/docs/openai', keyUrl: 'https://aistudio.google.com/apikey',
+    note: 'OpenAI 兼容层；模型列表走 Gemini 原生 /v1beta/models（key 放查询参数）'
+  },
+  {
+    id: 'anthropic', name: 'Anthropic Claude', baseUrl: 'https://api.anthropic.com/v1',
+    models: ['claude-sonnet-4-20250514', 'claude-3-7-sonnet-latest', 'claude-3-5-haiku-latest'], defaultModel: 'claude-sonnet-4-20250514',
+    listUrl: 'https://api.anthropic.com/v1/models?limit=100', listAuth: 'x-api-key', listHeaders: { 'anthropic-version': '2023-06-01' },
+    docs: 'https://docs.anthropic.com/en/api/openai-sdk', keyUrl: 'https://console.anthropic.com/settings/keys',
+    note: 'Anthropic 的 OpenAI 兼容层；列表接口用 x-api-key 鉴权'
+  },
+  {
+    id: 'custom', name: '自定义（OpenAI 兼容）', baseUrl: '', models: [], defaultModel: '',
+    docs: '', keyUrl: '',
+    note: '任意 OpenAI 兼容网关（自建 One-API / vLLM / Ollama 等）；填 Base URL 后可尝试拉取 /models，也可直接手填模型名'
+  }
+];
+function aiProviderDef(id) {
+  const k = String(id || '');
+  for (let i = 0; i < AI_PROVIDERS.length; i++) if (AI_PROVIDERS[i].id === k) return AI_PROVIDERS[i];
+  return null;
+}
+function aiModelsCache(c) {
+  return (c && c.models && typeof c.models === 'object' && !Array.isArray(c.models)) ? c.models : {};
+}
+function aiModelFilter(list) {
+  const out = [], seen = {};
+  (list || []).forEach(function (m) {
+    let s = String(m || '').trim();
+    if (!s || s.length > 120) return;
+    s = s.replace(/^models\//, '');
+    if (seen[s]) return;
+    seen[s] = 1; out.push(s);
+  });
+  return out;
+}
+/* 过滤向量 / 语音 / 图像 / 审核类模型，只保留可对话的模型 */
+const AI_NON_CHAT_RE = /(embed|embedding|tts|whisper|dall-e|moderation|realtime|transcribe|speech|sora|rerank|bge-|imagen|veo|audio|image-generation)/i;
+function aiProviderView(p, cache) {
+  const c = cache && cache[p.id];
+  const fetched = c && Array.isArray(c.list) ? c.list : [];
+  const builtin = p.models || [];
+  return {
+    id: p.id, name: p.name, baseUrl: p.baseUrl || '', docs: p.docs || '', keyUrl: p.keyUrl || '',
+    note: p.note || '', defaultModel: p.defaultModel || '',
+    models: aiModelFilter(builtin.concat(fetched)),
+    builtinCount: builtin.length, fetchedCount: fetched.length, fetchedAt: (c && c.at) || ''
+  };
+}
+
 function aiNum(v, def, min, max) {
   const n = Number(v);
   if (!isFinite(n)) return def;
@@ -966,6 +1094,8 @@ function readAiConfig() {
     baseUrl: String(v.baseUrl || ''),
     apiKey: String(v.apiKey || ''),
     model: String(v.model || ''),
+    provider: String(v.provider || ''),
+    models: aiModelsCache(v),
     temperature: aiNum(v.temperature, 0.3, 0, 2),
     maxTokens: Math.round(aiNum(v.maxTokens, 2048, 256, 8192)),
     timeoutSec: Math.round(aiNum(v.timeoutSec, 120, 10, 300))
@@ -977,11 +1107,13 @@ function saveAiConfig(cfg) {
 }
 function aiConfigured(c) { c = c || readAiConfig(); return !!(c.baseUrl && c.model); }
 function aiConfigView(c) {
+  const cache = aiModelsCache(c);
   return {
-    baseUrl: c.baseUrl, model: c.model, temperature: c.temperature,
-    maxTokens: c.maxTokens, timeoutSec: c.timeoutSec,
+    baseUrl: c.baseUrl, model: c.model, provider: c.provider || '',
+    temperature: c.temperature, maxTokens: c.maxTokens, timeoutSec: c.timeoutSec,
     configured: aiConfigured(c), hasKey: !!c.apiKey,
-    keyHint: c.apiKey ? ('已设置（尾号 ' + c.apiKey.slice(-4) + '）') : '未设置'
+    keyHint: c.apiKey ? ('已设置（尾号 ' + c.apiKey.slice(-4) + '）') : '未设置',
+    providers: AI_PROVIDERS.map(function (p) { return aiProviderView(p, cache); })
   };
 }
 function aiEndpoint(baseUrl) {
@@ -4020,6 +4152,11 @@ async function handleApi(req, res, url) {
       else if (body.clearKey) c.apiKey = '';
     }
     if (body.model !== undefined) c.model = String(body.model || '').trim().slice(0, 100);
+    if (body.provider !== undefined) {
+      const pid = String(body.provider || '').trim().slice(0, 40);
+      if (pid && !aiProviderDef(pid)) return bad(res, '未知的模型服务商');
+      c.provider = pid;
+    }
     if (body.temperature !== undefined) c.temperature = aiNum(body.temperature, c.temperature, 0, 2);
     if (body.maxTokens !== undefined) c.maxTokens = Math.round(aiNum(body.maxTokens, c.maxTokens, 256, 8192));
     if (body.timeoutSec !== undefined) c.timeoutSec = Math.round(aiNum(body.timeoutSec, c.timeoutSec, 10, 300));
@@ -4027,6 +4164,61 @@ async function handleApi(req, res, url) {
     saveAiConfig(c);
     console.log('[ai] ' + me.username + ' 更新了 AI 接口配置（' + (c.model || '未填模型') + '）');
     return ok(res, aiConfigView(c));
+  }
+  /* 按各平台开放接口拉取可用模型列表并缓存到 ai_config.models（仅超管） */
+  if (p === '/api/ai/models/sync' && method === 'POST') {
+    if (!isAdmin) return bad(res, '仅超级管理员可更新模型列表', 403);
+    const c = readAiConfig();
+    const pid = String(body.provider || c.provider || 'custom').trim();
+    const def = aiProviderDef(pid) || aiProviderDef('custom');
+    const baseUrl = String(body.baseUrl !== undefined ? (body.baseUrl || '') : (def.baseUrl || c.baseUrl || '')).trim().replace(/\/+$/, '');
+    if (baseUrl && !/^https?:\/\/[^\s/]+/i.test(baseUrl)) return bad(res, '接口地址需以 http:// 或 https:// 开头');
+    if (!baseUrl) return bad(res, '请先填写接口地址 Base URL');
+    const key = String(body.apiKey || '').trim() || c.apiKey;
+    const listUrl = def.listUrl
+      ? def.listUrl.replace('{key}', encodeURIComponent(key || ''))
+      : (baseUrl.replace(/\/chat\/completions$/i, '') + '/models');
+    const headers = { accept: 'application/json' };
+    if (def.listAuth === 'x-api-key') { if (key) headers['x-api-key'] = key; }
+    else if (def.listAuth !== 'query' && key) headers.authorization = 'Bearer ' + key;
+    if (def.listHeaders) Object.assign(headers, def.listHeaders);
+    const ctrl = new AbortController();
+    const timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 20000);
+    try {
+      const r = await fetch(listUrl, { method: 'GET', headers: headers, signal: ctrl.signal });
+      const txt = await r.text();
+      let j = null;
+      try { j = JSON.parse(txt); } catch (e) {}
+      if (!r.ok) {
+        const rawMsg = (j && j.error && (j.error.message || j.error)) || ('HTTP ' + r.status);
+        const msg = typeof rawMsg === 'string' ? rawMsg : JSON.stringify(rawMsg);
+        return bad(res, '拉取模型列表失败（' + r.status + '）：' + msg.slice(0, 200), 502);
+      }
+      let raw = [];
+      if (def.listParse === 'gemini') {
+        raw = ((j && j.models) || []).filter(function (m) {
+          const ms = m && m.supportedGenerationMethods;
+          return !ms || !ms.length || ms.indexOf('generateContent') >= 0;
+        }).map(function (m) { return m && m.name; });
+      } else {
+        raw = (j && (j.data || j.models)) || [];
+        if (!Array.isArray(raw)) raw = [];
+        raw = raw.map(function (m) { return typeof m === 'string' ? m : (m && (m.id || m.name || m.model)); });
+      }
+      const list = aiModelFilter(raw).filter(function (x) { return !AI_NON_CHAT_RE.test(x); }).slice(0, 300);
+      if (!list.length) return bad(res, '平台返回的模型列表为空（该平台可能不提供 /models，请手动填写模型名称）', 502);
+      const cache = aiModelsCache(c);
+      cache[pid] = { list: list, at: nowIso() };
+      c.models = cache;
+      if (!c.provider && aiProviderDef(pid)) c.provider = pid;
+      saveAiConfig(c);
+      console.log('[ai] ' + me.username + ' 更新了「' + def.name + '」模型列表（' + list.length + ' 个）');
+      const view = aiProviderView(def, cache);
+      return ok(res, { provider: pid, models: view.models, fetched: list.length, fetchedAt: cache[pid].at, note: def.note || '' });
+    } catch (e) {
+      const aborted = e && (e.name === 'AbortError' || e.code === 'ABORT_ERR');
+      return bad(res, aborted ? '拉取模型列表超时（20 秒）' : ('拉取模型列表失败：' + (e && e.message ? e.message : '网络异常')), 502);
+    } finally { clearTimeout(timer); }
   }
   if (p === '/api/ai/test' && method === 'POST') {
     if (!isAdmin) return bad(res, '仅超级管理员可测试 AI 接口', 403);

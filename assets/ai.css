@@ -113,6 +113,15 @@
   padding:0 9px;font-size:12px;color:var(--ink);background:var(--surface);outline:none;}
 .ai-edit .ai-row input[type=text]:focus{border-color:#AFC4F5;box-shadow:0 0 0 3px rgba(20,102,232,.08);}
 .ai-edit .ai-chk{margin-top:0;}
+/* 服务商选择与模型候选 */
+.ai-prov-field{margin-bottom:12px;}
+.ai-prov-field select{width:100%;}
+.ai-prov-field .ai-hintline a,.ai-hintline a{color:var(--brand);text-decoration:none;}
+.ai-prov-field .ai-hintline a:hover,.ai-hintline a:hover{text-decoration:underline;}
+.ai-inline{display:flex;align-items:center;gap:8px;}
+.ai-inline input[type=text]{flex:1;min-width:0;}
+.ai-inline .btn{flex:0 0 auto;white-space:nowrap;}
+.ai-inline .btn:disabled{opacity:.55;cursor:default;}
 
 @media (max-width:900px){
   .ai-wrap{grid-template-columns:1fr;}

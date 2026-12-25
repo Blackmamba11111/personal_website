@@ -584,11 +584,19 @@
     + '<div class="page-body">'
     +   '<div class="ucard ai-cfg-card">'
     +     '<div class="ai-cfg-h">接口配置 <span class="ai-mini">OpenAI 兼容协议：POST {Base URL}/chat/completions</span></div>'
+    +     '<div class="field ai-prov-field"><label for="aiCfgProvider">模型服务商（选好后只需填 API Key）</label>'
+    +       '<select id="aiCfgProvider"></select>'
+    +       '<div class="ai-hintline" id="aiCfgProvHint"></div></div>'
     +     '<div class="ai-grid2">'
     +       '<div class="field"><label for="aiCfgUrl">接口地址 Base URL</label>'
     +         '<input type="text" id="aiCfgUrl" placeholder="例如 https://api.deepseek.com/v1" autocomplete="off"></div>'
     +       '<div class="field"><label for="aiCfgModel">模型名称</label>'
-    +         '<input type="text" id="aiCfgModel" placeholder="例如 deepseek-chat / qwen-plus" autocomplete="off"></div>'
+    +         '<div class="ai-inline">'
+    +           '<input type="text" id="aiCfgModel" list="aiCfgModelList" placeholder="选择服务商后从列表选择，或手动输入" autocomplete="off">'
+    +           '<button type="button" class="btn sm" id="aiCfgSyncModels" title="按开放平台接口（GET /models）拉取最新可用模型">↻ 更新模型列表</button>'
+    +         '</div>'
+    +         '<datalist id="aiCfgModelList"></datalist>'
+    +         '<div class="ai-hintline" id="aiCfgModelHint"></div></div>'
     +       '<div class="field"><label for="aiCfgKey">API Key</label>'
     +         '<input type="password" id="aiCfgKey" autocomplete="new-password" placeholder="未设置">'
     +         '<label class="ai-chk"><input type="checkbox" id="aiCfgClearKey"> 清除已保存的 Key（改为无鉴权）</label></div>'
@@ -636,6 +644,20 @@
     el('aiCfgReload').addEventListener('click', loadCfgAll);
     el('aiCfgSave').addEventListener('click', saveCfg);
     el('aiCfgTest').addEventListener('click', testCfg);
+    el('aiCfgSyncModels').addEventListener('click', syncModels);
+    el('aiCfgProvider').addEventListener('change', function () {
+      var pid = el('aiCfgProvider').value;
+      var p = provOf(pid);
+      if (p) {
+        el('aiCfgUrl').value = p.baseUrl || '';
+        el('aiCfgModel').value = p.defaultModel || '';
+      }
+      applyProvider(pid);
+    });
+    el('aiCfgUrl').addEventListener('change', function () {
+      var d = detectProvider(el('aiCfgUrl').value);
+      if (d && el('aiCfgProvider').value !== d) { el('aiCfgProvider').value = d; applyProvider(d); }
+    });
     el('aiPromptNew').addEventListener('click', function () { openPromptEdit(''); });
     el('aiPromptCancel').addEventListener('click', function () { el('aiPromptEdit').hidden = true; });
     el('aiPromptSave').addEventListener('click', savePrompt);
@@ -661,6 +683,82 @@
     if (v) v.classList.remove('on');
   }
 
+  /* ---------- 预置模型服务商 ---------- */
+  function provList() { return (S.cfg && S.cfg.providers) || []; }
+  function provOf(id) {
+    var a = provList();
+    for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i];
+    return null;
+  }
+  function detectProvider(baseUrl) {
+    var u = String(baseUrl || '').trim().replace(/\/+$/, '').toLowerCase();
+    if (!u) return '';
+    var a = provList();
+    for (var i = 0; i < a.length; i++) {
+      var b = String(a[i].baseUrl || '').replace(/\/+$/, '').toLowerCase();
+      if (b && (u === b || u.indexOf(b) === 0)) return a[i].id;
+    }
+    return '';
+  }
+  function renderProviders(selId) {
+    var sel = el('aiCfgProvider');
+    if (!sel) return;
+    sel.innerHTML = provList().map(function (p) {
+      return '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>';
+    }).join('');
+    var pid = selId || (S.cfg && S.cfg.provider) || detectProvider(el('aiCfgUrl').value) || 'custom';
+    if (!provOf(pid)) pid = 'custom';
+    sel.value = pid;
+    applyProvider(pid);
+  }
+  function applyProvider(pid) {
+    var p = provOf(pid);
+    if (!p) return;
+    var dl = el('aiCfgModelList');
+    if (dl) dl.innerHTML = (p.models || []).map(function (m) {
+      return '<option value="' + esc(m) + '"></option>';
+    }).join('');
+    var links = [];
+    if (p.keyUrl) links.push('<a href="' + esc(p.keyUrl) + '" target="_blank" rel="noopener">获取 API Key ↗</a>');
+    if (p.docs) links.push('<a href="' + esc(p.docs) + '" target="_blank" rel="noopener">开放平台文档 ↗</a>');
+    var h = el('aiCfgProvHint');
+    if (h) h.innerHTML = esc(p.note || '') + (links.length ? ' · ' + links.join(' · ') : '');
+    var mh = el('aiCfgModelHint');
+    if (mh) {
+      var cntTxt = p.fetchedCount ? ('；已从平台拉取 ' + p.fetchedCount + ' 个（' + fmtTime(p.fetchedAt) + '）') : '';
+      mh.textContent = p.id === 'custom'
+        ? ('任意 OpenAI 兼容网关：填 Base URL 后可点「更新模型列表」拉取 /models，也可直接手填模型名' + cntTxt)
+        : ('内置 ' + (p.builtinCount || 0) + ' 个常用模型' + cntTxt + '；点「更新模型列表」按平台接口刷新');
+    }
+  }
+  function syncModels() {
+    var btn = el('aiCfgSyncModels');
+    if (!btn || btn.disabled) return;
+    var pid = el('aiCfgProvider').value || 'custom';
+    var baseUrl = el('aiCfgUrl').value.trim();
+    if (!baseUrl && pid === 'custom') { setCfgStatus('请先填写接口地址 Base URL', 'err'); return; }
+    var body = { provider: pid, baseUrl: baseUrl };
+    var key = el('aiCfgKey').value.trim();
+    if (key) body.apiKey = key;
+    btn.disabled = true;
+    setCfgStatus('正在从开放平台拉取模型列表…', '');
+    api('/ai/models/sync', { method: 'POST', body: body }).then(function (r) {
+      btn.disabled = false;
+      if (!r.ok) { setCfgStatus(r.error || '拉取模型列表失败', 'err'); return; }
+      var d = r.data || {};
+      var p = provOf(pid);
+      if (p) {
+        p.models = d.models || p.models || [];
+        p.fetchedCount = d.fetched || 0;
+        p.fetchedAt = d.fetchedAt || '';
+      }
+      applyProvider(pid);
+      if (!el('aiCfgModel').value && p && p.defaultModel) el('aiCfgModel').value = p.defaultModel;
+      setCfgStatus('已获取 ' + (d.fetched || 0) + ' 个可用模型，请从候选列表选择后保存', 'ok');
+      toast('模型列表已更新（' + (d.fetched || 0) + ' 个）');
+    });
+  }
+
   function loadCfgAll() {
     setCfgStatus('加载中…', '');
     api('/ai/config').then(function (r) {
@@ -674,7 +772,8 @@
       el('aiCfgTemp').value = S.cfg.temperature;
       el('aiCfgMax').value = S.cfg.maxTokens;
       el('aiCfgTimeout').value = S.cfg.timeoutSec;
-      setCfgStatus(S.cfg.configured ? '已配置，可直接测试连接' : '尚未配置：填写接口地址与模型名称后保存', '');
+      renderProviders(S.cfg.provider || detectProvider(S.cfg.baseUrl));
+      setCfgStatus(S.cfg.configured ? '已配置，可直接测试连接' : '尚未配置：选择服务商、填 API Key、更新模型列表并保存', '');
     });
     loadPrompts(true);
   }
@@ -688,6 +787,7 @@
 
   function cfgPayload() {
     var p = {
+      provider: el('aiCfgProvider') ? el('aiCfgProvider').value : '',
       baseUrl: el('aiCfgUrl').value.trim(),
       model: el('aiCfgModel').value.trim(),
       temperature: Number(el('aiCfgTemp').value),
@@ -810,8 +910,16 @@
 
   /* ================= 登录态同步 ================= */
 
+  /* 页面刷新时带着令牌自动恢复会话：AUTH.user 是异步就绪的，boot 时可能还没到，
+     这里短暂重试几次（最长约 6 秒），避免刷新后 AI 入口不出现 */
+  var syncTries = 0;
   function sync() {
-    if (!B.user()) { S.status = null; injectTopbar(); closeAiReport(); return; }
+    if (!B.user()) {
+      S.status = null; injectTopbar(); closeAiReport();
+      if (syncTries < 20) { syncTries++; setTimeout(sync, 300); }
+      return;
+    }
+    syncTries = 0;
     api('/ai/status').then(function (r) {
       if (!r.ok || !r.data) return;
       S.status = r.data;
@@ -843,7 +951,7 @@
         if (on === wasAuth) return;
         wasAuth = on;
         if (!on) sync();
-        else { S.status = null; S.proj = ''; S.report = null; S.hist = []; }
+        else { syncTries = 0; S.status = null; S.proj = ''; S.report = null; S.hist = []; }
       }).observe(av, { attributes: true, attributeFilter: ['class'] });
     } catch (e) {}
   }

@@ -146,7 +146,12 @@ function installApiStub(window, opts) {
     crmConfig: { loginName: '', password: '', intervalHours: 12 },
     /* AI 分析（2026-12-25）：接口配置 / 提示词版本 / 报告 / 故障开关 */
     ai: {
-      config: { baseUrl: '', apiKey: '', model: '', temperature: 0.3, maxTokens: 2048, timeoutSec: 120 },
+      config: { baseUrl: '', apiKey: '', model: '', provider: '', models: {}, temperature: 0.3, maxTokens: 2048, timeoutSec: 120 },
+      providers: [
+        { id: 'deepseek', name: 'DeepSeek 深度求索', baseUrl: 'https://api.deepseek.com/v1', models: ['deepseek-chat', 'deepseek-reasoner'], defaultModel: 'deepseek-chat', builtinCount: 2, fetchedCount: 0, fetchedAt: '', docs: 'https://api-docs.deepseek.com/zh-cn/', keyUrl: 'https://platform.deepseek.com/api_keys', note: 'mock 预置服务商' },
+        { id: 'custom', name: '自定义（OpenAI 兼容）', baseUrl: '', models: [], defaultModel: '', builtinCount: 0, fetchedCount: 0, fetchedAt: '', docs: '', keyUrl: '', note: 'mock 自定义' }
+      ],
+      syncModels: ['deepseek-chat', 'deepseek-reasoner', 'deepseek-v3-latest'], syncFail: false,
       prompts: [{
         id: 'pdefault', name: '通用巡检分析（预置）', isDefault: true, updatedAt: '2026-12-25T09:00:00.000Z', updatedBy: 'system',
         content: '你是巡检分析顾问。客户名称：{{customer_name}}，所属区域：{{region}}。依据客户现网信息、巡检登记信息与附件清单撰写报告。'
@@ -756,9 +761,19 @@ function installApiStub(window, opts) {
       if (auth.role !== 'admin') return bad('仅超级管理员可查看 AI 接口配置', 403);
       const c = srv.ai.config;
       const view = () => ({
-        baseUrl: c.baseUrl, model: c.model, temperature: c.temperature, maxTokens: c.maxTokens, timeoutSec: c.timeoutSec,
+        baseUrl: c.baseUrl, model: c.model, provider: c.provider || '', temperature: c.temperature, maxTokens: c.maxTokens, timeoutSec: c.timeoutSec,
         configured: !!(c.baseUrl && c.model), hasKey: !!c.apiKey,
-        keyHint: c.apiKey ? ('已设置（尾号 ' + c.apiKey.slice(-4) + '）') : '未设置'
+        keyHint: c.apiKey ? ('已设置（尾号 ' + c.apiKey.slice(-4) + '）') : '未设置',
+        providers: srv.ai.providers.map(p => {
+          const cc = c.models && c.models[p.id];
+          const fetched = cc && Array.isArray(cc.list) ? cc.list : [];
+          const merged = [];
+          (p.models || []).concat(fetched).forEach(m => { if (m && merged.indexOf(m) < 0) merged.push(m); });
+          return Object.assign({}, p, {
+            models: merged, builtinCount: (p.models || []).length,
+            fetchedCount: fetched.length, fetchedAt: (cc && cc.at) || ''
+          });
+        })
       });
       if (method === 'GET') return ok(view());
       if (method === 'PUT') {
@@ -766,6 +781,7 @@ function installApiStub(window, opts) {
         if (body.apiKey !== undefined && String(body.apiKey).trim()) c.apiKey = String(body.apiKey).trim();
         else if (body.clearKey) c.apiKey = '';
         if (body.model !== undefined) c.model = String(body.model || '').trim();
+        if (body.provider !== undefined) c.provider = String(body.provider || '').trim();
         if (body.temperature !== undefined) c.temperature = Number(body.temperature);
         if (body.maxTokens !== undefined) c.maxTokens = Number(body.maxTokens);
         if (body.timeoutSec !== undefined) c.timeoutSec = Number(body.timeoutSec);
@@ -773,6 +789,20 @@ function installApiStub(window, opts) {
         return ok(view());
       }
       return bad('方法不支持', 405);
+    }
+    if (aiPath === '/ai/models/sync' && method === 'POST') {
+      if (auth.role !== 'admin') return bad('仅超级管理员可更新模型列表', 403);
+      if (srv.ai.syncFail) return bad('拉取模型列表失败（401）：mock invalid key', 502);
+      const pid = String(body.provider || srv.ai.config.provider || 'custom');
+      const pv = srv.ai.providers.filter(x => x.id === pid)[0] || srv.ai.providers[0];
+      const list = srv.ai.syncModels.slice();
+      srv.ai.config.models = srv.ai.config.models || {};
+      srv.ai.config.models[pid] = { list: list, at: '2026-12-25T16:00:00.000Z' };
+      srv.calls.push({ path: aiPath, method: method, body: body });
+      return ok({
+        provider: pid, fetched: list.length, fetchedAt: '2026-12-25T16:00:00.000Z',
+        models: (pv.models || []).concat(list.filter(m => (pv.models || []).indexOf(m) < 0))
+      });
     }
     if (aiPath === '/ai/test' && method === 'POST') {
       if (auth.role !== 'admin') return bad('仅超级管理员可测试 AI 接口', 403);

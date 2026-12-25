@@ -52,6 +52,22 @@ const llmServer = http.createServer(function (rq, rs) {
     let body = {};
     try { body = JSON.parse(raw); } catch (e) {}
     llm.reqs.push({ url: rq.url, headers: rq.headers, body: body });
+    if (rq.method === 'GET' && /\/models$/.test(rq.url)) {
+      if (llm.mode === 'fail') {
+        rs.writeHead(401, { 'content-type': 'application/json' });
+        rs.end(JSON.stringify({ error: { message: 'mock invalid api key' } }));
+        return;
+      }
+      rs.writeHead(200, { 'content-type': 'application/json' });
+      rs.end(JSON.stringify({
+        object: 'list',
+        data: [
+          { id: 'mock-model' }, { id: 'mock-chat-v2' },
+          { id: 'text-embedding-3-small' }, { id: 'tts-1' }
+        ]
+      }));
+      return;
+    }
     if (llm.mode === 'fail') {
       rs.writeHead(500, { 'content-type': 'application/json' });
       rs.end(JSON.stringify({ error: { message: 'mock upstream boom' } }));
@@ -128,6 +144,49 @@ const llmServer = http.createServer(function (rq, rs) {
     const badUrl = await req('PUT', '/api/ai/config', { baseUrl: 'ftp://x' }, token);
     check('非法接口地址被拒绝', badUrl.status === 400, badUrl.status);
 
+    /* ---------- 2b. 预置服务商与模型列表同步 ---------- */
+    const cfgProv = await req('GET', '/api/ai/config', undefined, token);
+    const provs = (cfgProv.json && cfgProv.json.data && cfgProv.json.data.providers) || [];
+    check('配置返回预置服务商清单',
+      provs.length >= 10 && provs.some(p => p.id === 'deepseek') && provs.some(p => p.id === 'dashscope') &&
+      provs.some(p => p.id === 'siliconflow') && provs.some(p => p.id === 'custom'),
+      provs.map(p => p.id).join(','));
+    const dsk = provs.filter(p => p.id === 'deepseek')[0] || {};
+    check('服务商带 Base URL / 内置模型 / 文档与 Key 入口',
+      /^https:\/\/api\.deepseek\.com\/v1$/.test(dsk.baseUrl || '') &&
+      (dsk.models || []).indexOf('deepseek-chat') >= 0 && !!dsk.docs && !!dsk.keyUrl,
+      JSON.stringify(dsk).slice(0, 160));
+    const gem = provs.filter(p => p.id === 'gemini')[0] || {};
+    check('Gemini 预置 OpenAI 兼容 Base URL 与模型', /\/v1beta\/openai$/.test(gem.baseUrl || '') && (gem.models || []).length >= 2,
+      gem.baseUrl);
+
+    llm.reqs.length = 0;
+    const sync1 = await req('POST', '/api/ai/models/sync', { provider: 'custom', baseUrl: LLM_URL }, token);
+    check('按平台 /models 拉取模型列表成功', sync1.json && sync1.json.ok && sync1.json.data.fetched === 2, sync1.text.slice(0, 200));
+    check('拉取结果过滤向量 / 语音类模型',
+      sync1.json && (sync1.json.data.models || []).indexOf('mock-chat-v2') >= 0 &&
+      (sync1.json.data.models || []).indexOf('text-embedding-3-small') < 0 &&
+      (sync1.json.data.models || []).indexOf('tts-1') < 0,
+      sync1.json && JSON.stringify(sync1.json.data.models));
+    const msReq = llm.reqs.filter(x => /\/v1\/models$/.test(x.url))[0];
+    check('拉取请求使用已保存的 Key（Bearer）', !!msReq && msReq.headers.authorization === 'Bearer sk-test-abcdef123456',
+      msReq && msReq.headers.authorization);
+    const cfgCache = await req('GET', '/api/ai/config', undefined, token);
+    const cprov = ((cfgCache.json && cfgCache.json.data.providers) || []).filter(p => p.id === 'custom')[0] || {};
+    check('拉取结果缓存到配置（刷新后仍在）',
+      (cprov.models || []).indexOf('mock-chat-v2') >= 0 && cprov.fetchedCount === 2 && !!cprov.fetchedAt,
+      JSON.stringify(cprov).slice(0, 200));
+
+    const syncFail = await req('POST', '/api/ai/models/sync', { provider: 'custom', baseUrl: 'http://127.0.0.1:1/v1' }, token);
+    check('拉取失败返回明确错误 502',
+      syncFail.status === 502 && /拉取模型列表失败/.test((syncFail.json && syncFail.json.error) || ''),
+      syncFail.status + ' ' + syncFail.text.slice(0, 140));
+
+    const putProv = await req('PUT', '/api/ai/config', { provider: 'deepseek' }, token);
+    check('保存服务商标识', putProv.json && putProv.json.ok && putProv.json.data.provider === 'deepseek', putProv.text.slice(0, 120));
+    const badProv = await req('PUT', '/api/ai/config', { provider: 'nope' }, token);
+    check('未知服务商被拒绝 400', badProv.status === 400, badProv.status);
+
     /* ---------- 3. 测试连接 ---------- */
     llm.reqs.length = 0;
     const tst = await req('POST', '/api/ai/test', {}, token);
@@ -184,6 +243,8 @@ const llmServer = http.createServer(function (rq, rs) {
     check('普通用户不可读接口配置 403', noCfg.status === 403, noCfg.status);
     const noPrompt = await req('POST', '/api/ai/prompts', { name: 'x', content: '一二三四五六七八九十' }, utok);
     check('普通用户不可维护提示词 403', noPrompt.status === 403, noPrompt.status);
+    const noSync = await req('POST', '/api/ai/models/sync', { provider: 'custom', baseUrl: LLM_URL }, utok);
+    check('普通用户不可同步模型列表 403', noSync.status === 403, noSync.status);
 
     const grant = await req('PATCH', '/api/users/' + uname, { aiEnabled: true }, token);
     check('超管分配 AI 权限', grant.json && grant.json.ok && grant.json.data.user.aiEnabled === true, grant.text.slice(0, 140));

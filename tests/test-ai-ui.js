@@ -151,6 +151,36 @@ function click(w, el) {
     [id('aiCfgTemp').value, id('aiCfgMax').value, id('aiCfgTimeout').value].join(','));
   check('配置页提示尚未配置', /尚未配置/.test(id('aiCfgStatus').textContent), id('aiCfgStatus').textContent);
 
+  /* 预置服务商：选中即填 Base URL / 默认模型，并可按平台接口更新模型列表 */
+  check('配置页有服务商下拉且含预置项',
+    !!id('aiCfgProvider') && id('aiCfgProvider').options.length >= 2 && /DeepSeek/.test(id('aiCfgProvider').textContent),
+    id('aiCfgProvider').textContent.slice(0, 60));
+  id('aiCfgProvider').value = 'deepseek';
+  id('aiCfgProvider').dispatchEvent(new w.Event('change', { bubbles: true }));
+  await tick(40);
+  check('选服务商自动填 Base URL 与默认模型',
+    id('aiCfgUrl').value === 'https://api.deepseek.com/v1' && id('aiCfgModel').value === 'deepseek-chat',
+    id('aiCfgUrl').value + ' / ' + id('aiCfgModel').value);
+  check('模型候选含内置模型', id('aiCfgModelList').querySelectorAll('option').length >= 2,
+    id('aiCfgModelList').querySelectorAll('option').length);
+  check('展示开放平台 Key 与文档链接',
+    !!id('aiCfgProvHint').querySelector('a[href*="deepseek"]') && /获取 API Key/.test(id('aiCfgProvHint').textContent),
+    id('aiCfgProvHint').innerHTML.slice(0, 120));
+  id('aiCfgKey').value = 'sk-test-abcdef123456';
+  click(w, id('aiCfgSyncModels'));
+  await tick(150);
+  const syncCall = srv.calls.filter(c => c.path === '/ai/models/sync').slice(-1)[0];
+  check('点更新模型列表调用同步接口并带服务商与 key',
+    !!syncCall && syncCall.body.provider === 'deepseek' && syncCall.body.apiKey === 'sk-test-abcdef123456',
+    syncCall && JSON.stringify(syncCall.body));
+  check('拉取后模型候选更新并提示数量',
+    /deepseek-v3-latest/.test(id('aiCfgModelList').innerHTML) && /已获取 3 个/.test(id('aiCfgStatus').textContent),
+    id('aiCfgStatus').textContent);
+  id('aiCfgProvider').value = 'custom';
+  id('aiCfgProvider').dispatchEvent(new w.Event('change', { bubbles: true }));
+  await tick(40);
+  check('切回自定义清空默认模型', id('aiCfgModel').value === '', id('aiCfgModel').value);
+
   id('aiCfgUrl').value = 'http://127.0.0.1:9999/v1';
   id('aiCfgModel').value = 'mock-model';
   id('aiCfgKey').value = 'sk-test-abcdef123456';
