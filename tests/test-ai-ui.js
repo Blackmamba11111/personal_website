@@ -1,7 +1,8 @@
 /* ============================================================
    test-ai-ui.js —— AI 分析面板 / 配置页 / 区域覆盖下钻（2026-12-25）
      · 顶栏「导出报表」右侧「AI 分析报告」按钮 → 弹窗：区域 → 项目 → 勾选登记 → 生成 → 回看历史
-     · 超管配置页：接口配置保存 / 测试连接 / 提示词版本（新建·默认·删除）/ 用户分配
+     · 超管配置页：接口配置保存 / 测试连接 / 提示词版本（新建·默认·删除）
+     · 用户管理：按账号「可使用 AI 分析报告」开关 + 批量分配
      · 未分配权限的用户看不到顶栏按钮与入口
      · 总览「区域覆盖」点区域行 → 已完成 / 未完成巡检分组弹窗
    ============================================================ */
@@ -207,25 +208,57 @@ function click(w, el) {
   await tick(250);
   check('确认后版本被删除', srv.ai.prompts.length === 1 && id('aiPromptList').querySelectorAll('.ai-pitem').length === 1, srv.ai.prompts.length);
 
-  /* ---------- 6. 管理页：用户分配 ---------- */
-  const uItems = id('aiUserList').querySelectorAll('.ai-uitem');
-  check('用户分配列表有用户项', uItems.length >= 1, uItems.length);
-  const adminCb = id('aiUserList').querySelector('input[data-uname="admin"]');
-  check('超管项勾选且不可取消', !!adminCb && adminCb.checked === true && adminCb.disabled === true);
-  const demoCb = id('aiUserList').querySelector('input[data-uname="demo"]');
-  check('普通用户项默认未勾选', !!demoCb && demoCb.checked === false, demoCb && demoCb.checked);
-  if (demoCb) {
-    demoCb.checked = true;
-    demoCb.dispatchEvent(new w.Event('change', { bubbles: true }));
-    await tick(250);
-    check('勾选后调用 PATCH 分配权限', srv.calls.some(c => c.path === '/users/demo' && c.method === 'PATCH' && c.body.aiEnabled === true),
-      JSON.stringify(srv.calls.slice(-3)));
-    check('服务端用户已置 aiEnabled', srv.users.some(u => u.username === 'demo' && u.aiEnabled === true));
-  }
+  /* ---------- 6. 权限分配：AI 配置页不含用户分配，改在用户管理里按账号 / 批量分配 ---------- */
+  check('AI 配置页不再有「用户分配」区块', !id('aiUserList') && !/用户分配/.test(id('aiCfgView').textContent));
 
   click(w, id('aiCfgBack'));
   await tick(60);
   check('返回关闭配置页', !id('aiCfgView').classList.contains('on'));
+
+  /* 单个账号：编辑弹窗里的「可使用 AI 分析报告」 */
+  click(w, id('umUsers'));
+  await tick(150);
+  check('打开用户管理页', id('usersView').classList.contains('on'));
+  const demoRow = id('usersTableWrap').querySelector('tr[data-uid="u-demo"]');
+  check('用户表含 demo 行', !!demoRow, id('usersTableWrap').querySelectorAll('tbody tr').length);
+  check('未授权账号不显示 AI分析 标签', !!demoRow && !/AI分析/.test(demoRow.textContent));
+  click(w, demoRow && demoRow.querySelector('[data-ua="edit"]'));
+  await tick(80);
+  check('编辑用户弹窗有「可使用 AI 分析报告」开关且默认未勾',
+    id('maskUser').classList.contains('on') && !!id('uAiEnabled') && id('uAiEnabled').checked === false);
+  id('uAiEnabled').checked = true;
+  click(w, id('btnSaveUser'));
+  await tick(300);
+  check('保存后 PATCH 带 aiEnabled=true',
+    srv.calls.some(c => c.path === '/users/demo' && c.method === 'PATCH' && c.body.aiEnabled === true),
+    JSON.stringify(srv.calls.slice(-2)));
+  check('服务端 demo 已置 aiEnabled', srv.users.some(u => u.username === 'demo' && u.aiEnabled === true));
+  const demoRow2 = id('usersTableWrap').querySelector('tr[data-uid="u-demo"]');
+  check('授权后用户表显示 AI分析 标签', !!demoRow2 && /AI分析/.test(demoRow2.textContent),
+    demoRow2 && demoRow2.textContent.slice(0, 120));
+
+  /* 批量：全选 → 批量编辑 → 应用 AI 分析权限（关闭） */
+  const selAll = id('usersSelAll');
+  selAll.checked = true;
+  selAll.dispatchEvent(new w.Event('change', { bubbles: true }));
+  await tick(40);
+  check('全选后出现批量编辑按钮',
+    id('btnUsersBatchEdit').style.display !== 'none' && /批量编辑（2）/.test(id('btnUsersBatchEdit').textContent),
+    id('btnUsersBatchEdit').textContent);
+  click(w, id('btnUsersBatchEdit'));
+  await tick(80);
+  check('批量编辑弹窗含 AI 分析权限项', id('maskBatchUser').classList.contains('on') && !!id('bAiOn') && !!id('bAiEnabled'));
+  id('bAiOn').checked = true;
+  id('bAiEnabled').value = '0';
+  srv.calls.length = 0;
+  click(w, id('btnSaveBatchUsers'));
+  await tick(600);
+  check('批量关闭对所选账号逐个 PATCH aiEnabled=false',
+    srv.calls.filter(c => c.method === 'PATCH' && c.body && c.body.aiEnabled === false).length === 2,
+    JSON.stringify(srv.calls.map(c => c.path + ':' + JSON.stringify(c.body && c.body.aiEnabled))));
+  check('服务端 demo 已关闭 AI 权限', srv.users.some(u => u.username === 'demo' && u.aiEnabled === false));
+  check('关闭后用户表不再显示 AI分析 标签',
+    !/AI分析/.test((id('usersTableWrap').querySelector('tr[data-uid="u-demo"]') || {}).textContent || ''));
 
   /* ---------- 7. 生成分析报告 ---------- */
   click(w, id('btnAiReport'));

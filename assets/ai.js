@@ -4,7 +4,7 @@
  *   1) 用户侧：总览页顶部的「AI 分析报告」卡片 —— 区域 → 项目 → 勾选历次登记记录 →
  *      提示词（默认版本可改，或直接用默认）→ 生成；结果即时展示，并可在「历史报告」回看。
  *   2) 管理员侧：用户菜单里的「AI 分析配置」页 —— 接口配置（OpenAI 兼容）、
- *      提示词版本（新建 / 编辑 / 设默认 / 删除）、按用户分配使用权限。
+ *      提示词版本（新建 / 编辑 / 设默认 / 删除）；使用权限在「用户管理」里按账号分配（支持批量）。
  *
  * 独立成文件：主页面有 614400 B 体积守卫；数据与接口统一走 window.__aiBridge。
  * 类名统一 ai- 前缀，避免与看板既有样式冲突。
@@ -577,7 +577,7 @@
     + '<div class="page-head">'
     +   '<button type="button" class="btn" id="aiCfgBack">← 返回</button>'
     +   '<h2>AI 分析配置</h2>'
-    +   '<span class="sub">接口 · 提示词版本 · 用户分配</span>'
+    +   '<span class="sub">接口 · 提示词版本</span>'
     +   '<div class="spacer"></div>'
     +   '<button type="button" class="btn" id="aiCfgReload">刷新</button>'
     + '</div>'
@@ -619,10 +619,6 @@
     +         '<span class="ai-status" id="aiPromptMsg"></span></div>'
     +     '</div>'
     +   '</div>'
-    +   '<div class="ucard ai-cfg-card">'
-    +     '<div class="ai-cfg-h">用户分配 <span class="ai-mini">勾选后该用户可在总览页使用 AI 分析；超级管理员始终可用</span></div>'
-    +     '<div class="ai-ulist" id="aiUserList"></div>'
-    +   '</div>'
     + '</div>';
 
   function ensureCfg() {
@@ -651,11 +647,6 @@
       if (act === 'edit') openPromptEdit(id);
       else if (act === 'default') setDefaultPrompt(id);
       else if (act === 'del') delPrompt(id);
-    });
-    el('aiUserList').addEventListener('change', function (e) {
-      var cb = e.target;
-      if (!cb || cb.type !== 'checkbox') return;
-      toggleUserAi(cb.getAttribute('data-uname'), cb.checked, cb);
     });
   }
 
@@ -686,7 +677,6 @@
       setCfgStatus(S.cfg.configured ? '已配置，可直接测试连接' : '尚未配置：填写接口地址与模型名称后保存', '');
     });
     loadPrompts(true);
-    renderUserAssign();
   }
 
   function setCfgStatus(msg, cls) {
@@ -816,39 +806,6 @@
     };
     if (B.askConfirm) B.askConfirm('删除提示词版本', '确认删除提示词版本「<b>' + esc(p.name) + '</b>」？已生成的报告不受影响。', doDel, '确认删除');
     else doDel();
-  }
-
-  function renderUserAssign() {
-    var box = el('aiUserList');
-    if (!box) return;
-    var users = B.users() || [];
-    var list = users.filter(function (u) { return u && u.status !== 'deleted'; })
-      .sort(function (a, b) { return String(a.username).localeCompare(String(b.username)); });
-    if (!list.length) { box.innerHTML = '<div class="ai-hintline">暂无用户</div>'; return; }
-    box.innerHTML = list.map(function (u) {
-      var isAdm = u.role === 'admin';
-      var on = isAdm || !!u.aiEnabled;
-      return '<label class="ai-uitem" title="' + esc(u.username) + '">'
-        + '<input type="checkbox" data-uname="' + esc(u.username) + '"' + (on ? ' checked' : '') + (isAdm ? ' disabled' : '') + '>'
-        + '<span class="u-n">' + esc(u.name || u.username) + '</span>'
-        + '<span class="u-r">' + (isAdm ? '超管' : esc(u.username)) + '</span>'
-        + '</label>';
-    }).join('');
-  }
-
-  function toggleUserAi(username, on, cb) {
-    if (!username) return;
-    cb.disabled = true;
-    api('/users/' + encodeURIComponent(username), { method: 'PATCH', body: { aiEnabled: !!on } }).then(function (r) {
-      cb.disabled = false;
-      if (!r.ok) {
-        cb.checked = !on;
-        toast(r.error || '保存失败');
-        return;
-      }
-      toast('已' + (on ? '分配' : '取消') + '「' + username + '」的 AI 分析权限');
-      if (B.refreshUsers) B.refreshUsers().then(renderUserAssign, function () {});
-    });
   }
 
   /* ================= 登录态同步 ================= */

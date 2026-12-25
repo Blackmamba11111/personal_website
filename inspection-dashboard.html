@@ -1000,7 +1000,7 @@
 
 </style>
 <link rel="stylesheet" href="assets/auth.css?v=5">
-<link rel="stylesheet" href="assets/ai.css?v=3">
+<link rel="stylesheet" href="assets/ai.css?v=4">
 <link rel="stylesheet" href="assets/cust-form.css?v=1">
 <link rel="stylesheet" href="assets/overview.css?v=1">
 </head>
@@ -1657,6 +1657,7 @@
     <p class="hint" style="margin:12px 2px 0;">
       <b>本地用户</b>的口令存在本站（加盐哈希）；<b>远程用户</b>的口令由 RADIUS / TACACS+ / LDAP 服务器校验，本站不保存其密码。
       「只读」账号可以查看与导出数据，但不能新增、修改、删除台账内容。
+      「可使用 AI 分析报告」在「编辑」或勾选多人后的「批量编辑」里分配；超级管理员始终可用。
     </p>
   </div>
 </div>
@@ -1920,6 +1921,10 @@
         <label style="display:flex;align-items:center;gap:7px;cursor:pointer;"><input type="checkbox" id="uStatVisible"> 可见区域统计</label>
         <div class="hint">开启后账号菜单里出现「区域统计」：可按战区查看项目设备明细（部门 / 销售 / 合同 / 序列号 / 型号 / 维保起止）、按型号汇总台数并导出 CSV。只读，检索仍由超级管理员触发。</div>
       </div>
+      <div class="field">
+        <label style="display:flex;align-items:center;gap:7px;cursor:pointer;"><input type="checkbox" id="uAiEnabled"> 可使用 AI 分析报告</label>
+        <div class="hint">开启后该账号顶栏出现「AI 分析报告」：可按区域 → 项目 → 勾选历次登记记录生成分析报告，历史报告仅本人可见。超级管理员始终可用，不受此开关影响。</div>
+      </div>
       <div class="field" id="uMultiLedgerField">
         <label style="display:flex;align-items:center;gap:7px;cursor:pointer;" id="uMultiLedgerLabel"><input type="checkbox" id="uMultiLedger"> 多台账权限</label>
         <div class="hint" id="uMultiLedgerHint">开启后该账号除「公共台账」（处在共享关系里的那一份，双向同步）外，还拥有一份只有自己可见的「我的台账」，登录后在右上角账号菜单切换。个人台账恒可写（只读账号也能维护），初始为空。</div>
@@ -2129,6 +2134,14 @@
           <option value="1">开启 — 只能查看已有结果与导出 CSV，不能触发检索</option>
         </select>
         <div class="hint">与单个用户弹窗里的「可见区域统计」是同一开关。</div>
+      </div>
+      <div class="field">
+        <label style="display:flex;align-items:center;gap:7px;cursor:pointer;"><input type="checkbox" id="bAiOn"> 应用 AI 分析权限</label>
+        <select id="bAiEnabled">
+          <option value="0">关闭 — 不显示「AI 分析报告」入口</option>
+          <option value="1">开启 — 可使用 AI 分析报告</option>
+        </select>
+        <div class="hint">与单个用户弹窗里的「可使用 AI 分析报告」是同一开关；超级管理员始终可用，不受影响。</div>
       </div>
       <div class="field">
         <label style="display:flex;align-items:center;gap:7px;cursor:pointer;"><input type="checkbox" id="bMultiOn"> 应用多台账权限</label>
@@ -9883,7 +9896,7 @@
     var selfIn = targets.some(function (u) { return u.id === AUTH.user.id; });
     document.getElementById('batchUserTitle').textContent =
       '批量编辑用户（已选 ' + targets.length + ' 个' + (selfIn ? '，含当前登录账号' : '') + '）';
-    ['bRoleOn', 'bPermOn', 'bStatusOn', 'bMinsOn', 'bNoteOn', 'bNameOn', 'bSourceOn', 'bHideSensOn', 'bCrmOn', 'bStatOn', 'bMultiOn', 'bWxOn'].forEach(function (id) {
+    ['bRoleOn', 'bPermOn', 'bStatusOn', 'bMinsOn', 'bNoteOn', 'bNameOn', 'bSourceOn', 'bHideSensOn', 'bCrmOn', 'bStatOn', 'bAiOn', 'bMultiOn', 'bWxOn'].forEach(function (id) {
       document.getElementById(id).checked = false;
     });
     document.getElementById('bWxMode').value = 'on';
@@ -9908,6 +9921,7 @@
     document.getElementById('bHideSens').value = '0';
     document.getElementById('bCrmVisible').value = '1';
     document.getElementById('bStatVisible').value = '0';
+    document.getElementById('bAiEnabled').value = '0';
     document.getElementById('bMulti').value = '1';
     /* 多台账：所选账号里有几个真的能开（处在共享关系里的普通账号），提前说清楚会跳过多少 */
     var multiOk = targets.filter(function (u) {
@@ -9977,6 +9991,8 @@
       basePatch.crmVisible = document.getElementById('bCrmVisible').value === '1';
     if (document.getElementById('bStatOn').checked)
       basePatch.statVisible = document.getElementById('bStatVisible').value === '1';
+    if (document.getElementById('bAiOn').checked)
+      basePatch.aiEnabled = document.getElementById('bAiEnabled').value === '1';
     /* 多台账：null = 不应用；true = 开启（逐账号校验共享关系）；false = 关闭（数据保留） */
     var multiWant = document.getElementById('bMultiOn').checked
       ? document.getElementById('bMulti').value === '1' : null;
@@ -10313,6 +10329,7 @@
           : permTag(u) + (u.hideSensitive ? ' <span class="tag ro" title="客户详细地址 / 联系人电话对该账号打码显示">隐藏敏感</span>' : '') +
             (u.crmVisible ? ' <span class="tag active" title="该账号可查看询盘云 CRM 现网信息与维保到期提醒">CRM可见</span>' : '') +
             (u.statVisible ? ' <span class="tag active" title="该账号可查看区域统计（只读，不能触发检索）">区域统计</span>' : '') +
+            (u.aiEnabled ? ' <span class="tag active" title="该账号可使用 AI 分析报告">AI分析</span>' : '') +
             (u.multiLedger ? ' <span class="tag user" title="两份台账：处在共享关系里的公共台账 + 只有自己可见的个人台账，登录后可切换">多台账</span>' : '')) +
           wxTag(u) + '</td>' +
         '<td><span class="tag ' + (u.role === 'admin' ? 'admin' : 'user') + '">' + roleText(u) + '</span></td>' +
@@ -10591,6 +10608,7 @@
     document.getElementById('uHideSens').checked = u ? !!u.hideSensitive : false;
     document.getElementById('uCrmVisible').checked = u ? !!u.crmVisible : false;
     document.getElementById('uStatVisible').checked = u ? !!u.statVisible : false;
+    document.getElementById('uAiEnabled').checked = u ? !!u.aiEnabled : false;
     document.getElementById('uMultiLedger').checked = u ? !!u.multiLedger : false;
     document.getElementById('uNote').value = u ? (u.note || '') : '';
     document.getElementById('uPwd').value = '';
@@ -10628,6 +10646,7 @@
         document.getElementById('uHideSens').checked = !!cloneFrom.hideSensitive;
         document.getElementById('uCrmVisible').checked = !!cloneFrom.crmVisible;
         document.getElementById('uStatVisible').checked = !!cloneFrom.statVisible;
+        document.getElementById('uAiEnabled').checked = !!cloneFrom.aiEnabled;
         document.getElementById('uMultiLedger').checked = !!cloneFrom.multiLedger;
         document.getElementById('uNote').value = cloneFrom.note || '';
         var cRemote = (cloneFrom.source || 'local') !== 'local';
@@ -10694,6 +10713,7 @@
     var nameCn = document.getElementById('uNameCn').value.trim();
     var crmVisible = document.getElementById('uCrmVisible').checked;
     var statVisible = document.getElementById('uStatVisible').checked;
+    var aiEnabled = document.getElementById('uAiEnabled').checked;
     var role = document.getElementById('uRole').value === 'admin' ? 'admin' : 'user';
     var perm = document.getElementById('uPerm').value === 'ro' ? 'ro' : 'rw';
     var note = document.getElementById('uNote').value.trim();
@@ -10722,7 +10742,7 @@
         toast('至少需要保留一个超级管理员，无法降级'); return;
       }
       var wasRemote = (target.source || 'local') !== 'local';
-      var patch = { name: name, nameCn: nameCn, crmVisible: crmVisible, statVisible: statVisible, role: role, note: note, perm: perm, serverIds: serverIds, sessionMins: mins,
+      var patch = { name: name, nameCn: nameCn, crmVisible: crmVisible, statVisible: statVisible, aiEnabled: aiEnabled, role: role, note: note, perm: perm, serverIds: serverIds, sessionMins: mins,
         hideSensitive: document.getElementById('uHideSens').checked,
         multiLedger: document.getElementById('uMultiLedger').checked,
         wx: wxNow };
@@ -10776,7 +10796,7 @@
     initDataP.then(function (initData) {
       if (!initData) return;
       var payload = {
-        username: username, name: name, nameCn: nameCn, crmVisible: crmVisible, statVisible: statVisible,
+        username: username, name: name, nameCn: nameCn, crmVisible: crmVisible, statVisible: statVisible, aiEnabled: aiEnabled,
         role: role, note: note, perm: perm, sessionMins: mins,
         hideSensitive: document.getElementById('uHideSens').checked,
         multiLedger: document.getElementById('uMultiLedger').checked,
@@ -11380,7 +11400,7 @@
 <script src="assets/op-tech.js?v=3" defer></script>
 <script src="assets/backup.js?v=1" defer></script>
 <script src="assets/crm-name-pick.js?v=2" defer></script>
-<script src="assets/ai.js?v=3" defer></script>
+<script src="assets/ai.js?v=4" defer></script>
 <script src="assets/ov-drill.js?v=1" defer></script>
 
 </body>
