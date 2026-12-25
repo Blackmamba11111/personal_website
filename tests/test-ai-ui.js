@@ -79,7 +79,7 @@ function click(w, el) {
   const V1 = vidOf(C1, '2026-10-05'), V2 = vidOf(C1, '2026-07-08');
 
   /* ---------- 1. 入口与弹窗注入 ---------- */
-  check('超管菜单注入「AI 分析报告」入口', !!id('umAi') && /AI 分析/.test(id('umAi').textContent));
+  check('用户菜单不再重复注入「AI 分析报告」（仅保留顶栏入口）', !id('umAi'));
   check('超管菜单注入「AI 分析配置」入口', !!id('umAiCfg'));
   const topBtn = id('btnAiReport');
   check('顶栏「导出报表」右侧注入 AI 分析报告按钮', !!topBtn && topBtn.previousElementSibling === id('btnExport') && /AI 分析报告/.test(topBtn.textContent));

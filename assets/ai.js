@@ -105,22 +105,14 @@
     var menu = el('userMenu');
     if (!menu || !S.status) return;
     var crm = el('umCrm');
-    if (S.status.enabled && !el('umAi')) {
-      var b = document.createElement('button');
-      b.type = 'button'; b.id = 'umAi'; b.textContent = 'AI 分析报告';
-      b.addEventListener('click', function () {
-        menu.classList.remove('on');
-        openAiReport();
-      });
-      menu.insertBefore(b, crm || el('umLogs'));
-    }
+    /* 「AI 分析报告」统一只保留顶栏（导出报表右侧）入口，用户菜单里不再重复 */
+    if (el('umAi')) el('umAi').parentNode.removeChild(el('umAi'));
     if (S.status.admin && !el('umAiCfg')) {
       var c = document.createElement('button');
       c.type = 'button'; c.id = 'umAiCfg'; c.textContent = 'AI 分析配置';
       c.addEventListener('click', function () { menu.classList.remove('on'); openCfg(); });
       menu.insertBefore(c, crm || el('umLogs'));
     }
-    if (!S.status.enabled && el('umAi')) el('umAi').parentNode.removeChild(el('umAi'));
     if (!S.status.admin && el('umAiCfg')) el('umAiCfg').parentNode.removeChild(el('umAiCfg'));
   }
 
