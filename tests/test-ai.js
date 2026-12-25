@@ -306,11 +306,17 @@ const llmServer = http.createServer(function (rq, rs) {
       /assets\/ai\.js\?v=\d+/.test(page.text) && /assets\/ai\.css\?v=\d+/.test(page.text) && /assets\/ov-drill\.js\?v=\d+/.test(page.text));
     check('页面引用登录页新资源',
       /login-art\.gif/.test(page.text) && /auth\.css\?v=\d+/.test(page.text));
-    const side = (page.text.match(/<div class="auth-side">[\s\S]*?<\/div>\s*<div class="auth-main">/) || [''])[0];
-    check('登录页侧栏为「客户巡检管理看板」且无「运营中心」',
-      /<h1>客户巡检管理看板<\/h1>/.test(side) && !/运营中心/.test(side));
-    check('登录页侧栏底部为行政区划声明',
-      /系统内行政区划轮廓取自公开数据并已简化，仅供内部参考，不作为权属界线的法定依据；\s*国界、领海及未定界区域以国家标准地图为准。/.test(side));
+    const authHtml = (page.text.match(/<div class="auth" id="authView">[\s\S]*?<div class="app">/) || [''])[0];
+    check('登录页为 opLogin 风格（白卡片 + 账号登录页签 + 右侧动图）',
+      /class="auth-stage"/.test(authHtml) && /class="auth-card"/.test(authHtml) &&
+      /<div class="auth-tabs"><span class="on">账号登录<\/span><\/div>/.test(authHtml) &&
+      /class="auth-art" src="assets\/login-art\.gif"/.test(authHtml));
+    check('登录页标题为「客户巡检管理看板」且无「运营中心」',
+      /<h1>客户巡检管理看板<\/h1>/.test(authHtml) && !/运营中心/.test(authHtml));
+    check('深色信息栏已移除（无 auth-side / 系统状态 / 底图坐标系）',
+      !/auth-side/.test(authHtml) && !/系统状态/.test(authHtml) && !/底图坐标系/.test(authHtml) && !/auth-ro/.test(authHtml));
+    check('登录页底部为行政区划声明条',
+      /<div class="auth-foot">系统内行政区划轮廓取自公开数据并已简化，仅供内部参考，不作为权属界线的法定依据；\s*国界、领海及未定界区域以国家标准地图为准。<\/div>/.test(authHtml));
     check('登录页无版权备案栏', !/京ICP备|All rights reserved|版权所有/.test(page.text));
   } catch (e) {
     check('测试过程未抛异常', false, (e && e.stack ? e.stack : String(e)).slice(0, 400));
