@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>客户巡检运营指挥大屏 · 概念稿</title>
+<style>
+:root{
+  --bg:#030812; --panel:rgba(8,26,56,.72); --line:rgba(56,189,248,.22);
+  --cyan:#22d3ee; --blue:#3b82f6; --green:#34d399; --amber:#fbbf24; --red:#f87171; --purple:#a78bfa;
+  --txt:#e8f2ff; --mute:#7d9fc4; --dim:#4f7199;
+  --mono:'DIN Alternate','Bahnschrift','Roboto Mono',ui-monospace,monospace;
+  --sans:'PingFang SC','Microsoft YaHei','Noto Sans SC',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#01040b;overflow:hidden;font-family:var(--sans);color:var(--txt)}
+#stage{
+  position:fixed;left:50%;top:50%;width:1920px;height:1080px;margin:-540px 0 0 -960px;
+  transform-origin:center center;
+  background:
+    radial-gradient(1100px 560px at 50% -8%, rgba(30,94,190,.42), transparent 62%),
+    radial-gradient(900px 620px at 104% 104%, rgba(34,211,238,.14), transparent 60%),
+    radial-gradient(820px 560px at -4% 96%, rgba(99,102,241,.16), transparent 62%),
+    linear-gradient(180deg,#050e22 0%,#030a18 52%,#02060e 100%);
+  overflow:hidden;padding:0 24px 14px;display:flex;flex-direction:column;
+}
+#stage::before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background-image:linear-gradient(rgba(64,158,255,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(64,158,255,.055) 1px,transparent 1px);
+  background-size:48px 48px;
+  -webkit-mask-image:radial-gradient(ellipse at 50% 42%,#000 30%,transparent 82%);
+  mask-image:radial-gradient(ellipse at 50% 42%,#000 30%,transparent 82%);
+}
+#stage::after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(ellipse at center,transparent 58%,rgba(0,2,8,.55) 100%);
+}
+
+/* ============ 顶栏 ============ */
+.hdr{position:relative;z-index:2;height:78px;display:flex;align-items:center;justify-content:space-between;flex:0 0 78px}
+.hdr::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(56,189,248,.55) 22%,rgba(125,211,252,.9) 50%,rgba(56,189,248,.55) 78%,transparent)}
+.hdr-l{display:flex;align-items:center;gap:14px;min-width:430px}
+.logo-chip{display:flex;align-items:center;justify-content:center;height:42px;padding:0 14px;border-radius:9px;
+  background:linear-gradient(180deg,#f4f9ff,#dbeafe);box-shadow:0 0 22px rgba(96,165,250,.45),inset 0 0 0 1px rgba(255,255,255,.7)}
+.logo-chip img{height:22px;display:block}
+.hdr-sys{font-size:14px;letter-spacing:2px;color:#a9c9ee}
+.hdr-sys b{display:block;font-size:11px;letter-spacing:3px;color:#4f7ba9;font-weight:400;margin-top:2px;font-family:var(--mono)}
+.hdr-c{position:absolute;left:50%;top:6px;transform:translateX(-50%);text-align:center;white-space:nowrap}
+.hdr-c h1{font-size:32px;font-weight:700;letter-spacing:7px;line-height:1.1;
+  background:linear-gradient(180deg,#ffffff 8%,#9fe6ff 52%,#38bdf8 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 0 16px rgba(56,189,248,.55))}
+.hdr-c p{margin-top:7px;font-size:12px;letter-spacing:4px;color:#6fa5d6;font-family:var(--mono)}
+.hdr-c::before,.hdr-c::after{content:"";position:absolute;top:22px;width:190px;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(56,189,248,.75))}
+.hdr-c::before{left:-208px}
+.hdr-c::after{right:-208px;transform:scaleX(-1)}
+.hdr-r{display:flex;align-items:center;gap:14px;min-width:430px;justify-content:flex-end;font-family:var(--mono);color:#9cc4ea;font-size:13px}
+.live{display:inline-flex;align-items:center;gap:7px;color:#7ee0f5}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green);animation:blink 1.6s ease-in-out infinite}
+.hdr-r .clk{font-size:26px;color:#e6f6ff;letter-spacing:2px;font-weight:600;text-shadow:0 0 14px rgba(56,189,248,.6)}
+.hdr-r .dt{font-size:12px;color:#6f97c2;line-height:1.35}
+.demo-tag{font-size:11px;letter-spacing:1px;padding:4px 9px;border-radius:4px;color:#fbbf24;border:1px solid rgba(251,191,36,.4);background:rgba(251,191,36,.08)}
+
+/* ============ 面板 ============ */
+.panel{position:relative;background:
+    linear-gradient(180deg,rgba(12,36,74,.78),rgba(5,18,42,.86));
+  border:1px solid var(--line);border-radius:10px;
+  box-shadow:inset 0 0 34px rgba(34,211,238,.055),0 10px 28px rgba(0,0,0,.38);
+  backdrop-filter:blur(4px);display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.panel::before,.panel::after{content:"";position:absolute;width:16px;height:16px;border:2px solid var(--cyan);opacity:.85;pointer-events:none;z-index:3}
+.panel::before{left:-1px;top:-1px;border-right:0;border-bottom:0;border-radius:5px 0 0 0}
+.panel::after{right:-1px;bottom:-1px;border-left:0;border-top:0;border-radius:0 0 5px 0}
+.p-hd{flex:0 0 42px;display:flex;align-items:center;gap:9px;padding:0 16px;position:relative;
+  background:linear-gradient(90deg,rgba(34,211,238,.13),rgba(34,211,238,0) 62%)}
+.p-hd::after{content:"";position:absolute;left:14px;right:14px;bottom:0;height:1px;
+  background:linear-gradient(90deg,rgba(56,189,248,.5),rgba(56,189,248,.08))}
+.p-hd .mk{width:4px;height:15px;border-radius:2px;background:linear-gradient(180deg,#7dd3fc,#0ea5e9);box-shadow:0 0 10px rgba(56,189,248,.9)}
+.p-hd h3{font-size:16px;font-weight:600;letter-spacing:1.5px;color:#e9f5ff}
+.p-hd .en{font-size:10px;letter-spacing:2px;color:#4f7ba9;font-family:var(--mono);margin-left:2px;transform:translateY(1px)}
+.p-hd .more{margin-left:auto;font-size:11px;color:#6f97c2;font-family:var(--mono);letter-spacing:1px}
+.p-bd{flex:1;min-height:0;padding:10px 16px 14px;position:relative}
+
+/* ============ KPI ============ */
+.kpis{position:relative;z-index:2;flex:0 0 104px;display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin:12px 0 12px}
+.kpi{position:relative;border-radius:9px;padding:12px 16px 10px;overflow:hidden;
+  background:linear-gradient(135deg,rgba(17,48,96,.82),rgba(6,20,46,.86));
+  border:1px solid rgba(56,189,248,.2);box-shadow:inset 0 0 26px rgba(34,211,238,.06)}
+.kpi::before{content:"";position:absolute;left:0;top:0;width:100%;height:2px;background:linear-gradient(90deg,var(--cyan),transparent 70%)}
+.kpi::after{content:"";position:absolute;right:-26px;top:-26px;width:96px;height:96px;border-radius:50%;
+  background:radial-gradient(circle,rgba(34,211,238,.22),transparent 68%)}
+.kpi .k-top{display:flex;align-items:center;gap:8px;font-size:13px;color:#9dc3e8;letter-spacing:1px}
+.kpi .k-top svg{width:15px;height:15px;stroke:var(--cyan);fill:none;stroke-width:1.6;opacity:.9}
+.kpi .k-val{margin-top:6px;font-family:var(--mono);font-size:36px;font-weight:700;line-height:1;letter-spacing:1px;
+  color:#f2fbff;text-shadow:0 0 18px rgba(56,189,248,.55);display:flex;align-items:baseline;gap:4px}
+.kpi .k-val em{font-style:normal;font-size:13px;font-weight:400;color:#7fb4de;letter-spacing:0;font-family:var(--sans)}
+.kpi .k-sub{margin-top:6px;font-size:11px;color:#6f97c2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi .k-sub b{color:#9fe6ff;font-weight:500}
+.kpi.c-green .k-val{text-shadow:0 0 18px rgba(52,211,153,.55)}
+.kpi.c-green::before{background:linear-gradient(90deg,var(--green),transparent 70%)}
+.kpi.c-amber::before{background:linear-gradient(90deg,var(--amber),transparent 70%)}
+.kpi.c-amber .k-val{color:#fff3d1;text-shadow:0 0 18px rgba(251,191,36,.5)}
+.kpi.c-red::before{background:linear-gradient(90deg,var(--red),transparent 70%)}
+.kpi.c-red .k-val{color:#ffe1e1;text-shadow:0 0 18px rgba(248,113,113,.5)}
+
+/* ============ 主体三栏 ============ */
+.body{position:relative;z-index:2;flex:1;min-height:0;display:grid;grid-template-columns:432px 1fr 432px;gap:14px}
+.col{display:flex;flex-direction:column;gap:12px;min-height:0}
+.col .panel{flex:1}
+.col .panel.grow2{flex:1.25}
+.col .panel.grow3{flex:1.35}
+
+/* 综合达标总览 */
+.ov{display:flex;gap:14px;height:100%;align-items:center}
+.gauge-wrap{position:relative;width:190px;height:190px;flex:0 0 190px}
+.gauge-wrap svg{width:100%;height:100%;transform:rotate(-90deg)}
+.gauge-wrap .g-track{fill:none;stroke:rgba(56,189,248,.13);stroke-width:14}
+.gauge-wrap .g-ticks{fill:none;stroke:rgba(56,189,248,.28);stroke-width:1.5;stroke-dasharray:2 9.4}
+.gauge-wrap .g-val{fill:none;stroke:url(#gg);stroke-width:14;stroke-linecap:round;
+  filter:drop-shadow(0 0 9px rgba(34,211,238,.8));transition:stroke-dashoffset 1.6s cubic-bezier(.2,.8,.2,1)}
+.gauge-c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.gauge-c .num{font-family:var(--mono);font-size:40px;font-weight:700;line-height:1;color:#fff;text-shadow:0 0 22px rgba(56,189,248,.8)}
+.gauge-c .num small{font-size:15px;color:#8fd8f5;margin-left:1px}
+.gauge-c .lab{margin-top:6px;font-size:12px;letter-spacing:2px;color:#8fb6da}
+.ov-list{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ov-item{padding:10px 10px 9px;border-radius:8px;background:rgba(16,44,88,.5);border:1px solid rgba(56,189,248,.14);position:relative;overflow:hidden}
+.ov-item::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--c,#22d3ee);box-shadow:0 0 8px var(--c,#22d3ee)}
+.ov-item .n{font-family:var(--mono);font-size:25px;font-weight:700;color:#f0faff;line-height:1;padding-left:6px}
+.ov-item .t{font-size:11px;color:#83a9cd;margin-top:5px;padding-left:6px;letter-spacing:.5px}
+.ov-item .t i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--c,#22d3ee);margin-right:5px;vertical-align:1px}
+
+/* 覆盖维度 4 环 */
+.rings{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;height:100%;align-items:center}
+.ring{text-align:center}
+.ring .rw{position:relative;width:78px;height:78px;margin:0 auto}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring .rt{fill:none;stroke:rgba(56,189,248,.13);stroke-width:6}
+.ring .rv{fill:none;stroke:var(--c,#22d3ee);stroke-width:6;stroke-linecap:round;
+  filter:drop-shadow(0 0 6px var(--c,#22d3ee));transition:stroke-dashoffset 1.5s cubic-bezier(.2,.8,.2,1)}
+.ring .rn{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-family:var(--mono);font-size:19px;font-weight:700;color:#eaf8ff}
+.ring .rn small{font-size:10px;color:#7fb4de}
+.ring .rl{margin-top:5px;font-size:11px;color:#8fb6da;letter-spacing:.5px}
+
+/* 趋势图 */
+.trend{width:100%;height:100%;display:block}
+
+/* ============ 中央地图 ============ */
+.map-panel{flex:1;min-width:0}
+.map-panel .p-bd{padding:0;display:flex;flex-direction:column;overflow:hidden}
+.map-chips{position:absolute;left:18px;top:12px;display:flex;gap:10px;z-index:5}
+.chip{padding:6px 12px;border-radius:6px;background:rgba(8,30,64,.72);border:1px solid rgba(56,189,248,.25);
+  font-size:12px;color:#a8cdea;display:flex;align-items:baseline;gap:6px;backdrop-filter:blur(4px)}
+.chip b{font-family:var(--mono);font-size:18px;color:#fff;text-shadow:0 0 12px rgba(56,189,248,.7)}
+.chip.g b{color:#6ee7b7;text-shadow:0 0 12px rgba(52,211,153,.7)}
+.map-stage{position:relative;flex:1;min-height:0;overflow:hidden}
+.map-deco{position:absolute;left:50%;top:50%;width:640px;height:640px;margin:-320px 0 0 -320px;border-radius:50%;
+  border:1px dashed rgba(56,189,248,.18);animation:spin 60s linear infinite;pointer-events:none}
+.map-deco.d2{width:480px;height:480px;margin:-240px 0 0 -240px;border-color:rgba(56,189,248,.12);animation-duration:42s;animation-direction:reverse}
+.map-deco.d3{width:820px;height:820px;margin:-410px 0 0 -410px;border-color:rgba(56,189,248,.08);animation-duration:90s}
+.map-scan{position:absolute;left:0;right:0;height:130px;pointer-events:none;
+  background:linear-gradient(180deg,transparent,rgba(34,211,238,.09) 50%,transparent);
+  animation:scan 7s linear infinite}
+#cnMap{position:relative;z-index:2;width:100%;height:100%;display:block}
+#cnMap .pv path{stroke-width:.7;transition:filter .2s,opacity .2s;cursor:pointer}
+#cnMap .pv:hover path{filter:brightness(1.45) drop-shadow(0 0 6px rgba(125,211,252,.9))}
+#cnMap .pv-top path{fill:url(#gTop);stroke:#5eead4}
+#cnMap .pv-good path{fill:url(#gGood);stroke:#67e8f9}
+#cnMap .pv-mid path{fill:url(#gMid);stroke:#fde68a}
+#cnMap .pv-low path{fill:url(#gLow);stroke:#fda4af}
+#cnMap .pv-none path{fill:rgba(24,50,88,.55);stroke:rgba(72,132,196,.42)}
+#cnMap .pv-none:hover path{fill:rgba(36,72,120,.7)}
+#cnMap .pdot{stroke:rgba(255,255,255,.85);stroke-width:1}
+#cnMap .pdot.c-top{fill:#6ee7b7}
+#cnMap .pdot.c-good{fill:#67e8f9}
+#cnMap .pdot.c-mid{fill:#fde68a}
+#cnMap .pdot.c-low{fill:#fda4af}
+#cnMap .pulse{fill:none;stroke-width:1.4;transform-box:fill-box;transform-origin:center;animation:pulse 2.4s ease-out infinite}
+#cnMap .pulse.c-top{stroke:#6ee7b7}
+#cnMap .pulse.c-good{stroke:#67e8f9}
+#cnMap .pulse.c-mid{stroke:#fde68a}
+#cnMap .pulse.c-low{stroke:#fda4af}
+#cnMap .plab{font-size:11px;font-weight:600;fill:#f4fbff;paint-order:stroke;stroke:rgba(3,12,28,.85);stroke-width:3;font-family:var(--sans)}
+.map-legend{position:absolute;left:18px;bottom:16px;z-index:5;display:flex;flex-direction:column;gap:6px;
+  padding:10px 12px;border-radius:8px;background:rgba(6,22,48,.72);border:1px solid rgba(56,189,248,.18);backdrop-filter:blur(4px)}
+.map-legend .lg{display:flex;align-items:center;gap:8px;font-size:11px;color:#9dc3e8}
+.map-legend .sw{width:16px;height:9px;border-radius:2px}
+.map-legend .sw.top{background:linear-gradient(90deg,#0f766e,#34d399)}
+.map-legend .sw.good{background:linear-gradient(90deg,#1d4ed8,#22d3ee)}
+.map-legend .sw.mid{background:linear-gradient(90deg,#b45309,#fbbf24)}
+.map-legend .sw.low{background:linear-gradient(90deg,#b91c1c,#fb7185)}
+.map-legend .sw.none{background:#1c3558;border:1px solid #3f6a9c}
+.map-meta{position:absolute;right:18px;bottom:16px;z-index:5;text-align:right;font-size:11px;color:#5f8ab5;font-family:var(--mono);line-height:1.7}
+.map-meta b{color:#8fd8f5;font-weight:500}
+.map-ticker{flex:0 0 42px;display:flex;align-items:center;gap:0;border-top:1px solid rgba(56,189,248,.16);
+  background:linear-gradient(90deg,rgba(8,30,64,.8),rgba(6,22,48,.55));padding:0 16px;overflow:hidden}
+.map-ticker .tk{display:flex;align-items:center;gap:6px;font-size:12px;color:#8fb6da;white-space:nowrap;padding:0 18px;border-right:1px solid rgba(56,189,248,.14)}
+.map-ticker .tk:first-child{padding-left:0}
+.map-ticker .tk:last-child{border-right:0}
+.map-ticker .tk b{font-family:var(--mono);font-size:17px;color:#eaf8ff;margin-left:2px}
+.map-ticker .tk.warn b{color:#fbbf24}
+.map-ticker .tk.danger b{color:#fb7185}
+.map-ticker .tk.ok b{color:#6ee7b7}
+
+/* ============ 右栏 ============ */
+.rank{display:flex;flex-direction:column;gap:9px;height:100%;justify-content:center}
+.rk{display:flex;align-items:center;gap:10px}
+.rk .no{width:20px;height:20px;flex:0 0 20px;border-radius:4px;display:flex;align-items:center;justify-content:center;
+  font-family:var(--mono);font-size:11px;font-weight:700;color:#8fc7ee;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.22)}
+.rk:nth-child(1) .no{color:#04202b;background:linear-gradient(180deg,#7dd3fc,#22d3ee);border-color:transparent;box-shadow:0 0 10px rgba(34,211,238,.7)}
+.rk:nth-child(2) .no{color:#04202b;background:linear-gradient(180deg,#a7f3d0,#34d399);border-color:transparent}
+.rk:nth-child(3) .no{color:#2a1c02;background:linear-gradient(180deg,#fde68a,#fbbf24);border-color:transparent}
+.rk .nm{width:52px;flex:0 0 52px;font-size:13px;color:#cfe6fa;letter-spacing:1px}
+.rk .tr{flex:1;height:10px;border-radius:5px;background:rgba(56,189,248,.1);overflow:hidden;position:relative}
+.rk .tr i{display:block;height:100%;width:0;border-radius:5px;transition:width 1.4s cubic-bezier(.2,.8,.2,1);
+  background:linear-gradient(90deg,#0ea5e9,#22d3ee 55%,#6ee7b7);box-shadow:0 0 12px rgba(34,211,238,.55)}
+.rk.mid .tr i{background:linear-gradient(90deg,#d97706,#fbbf24)}
+.rk.mid .tr i{box-shadow:0 0 12px rgba(251,191,36,.45)}
+.rk.low .tr i{background:linear-gradient(90deg,#dc2626,#fb7185);box-shadow:0 0 12px rgba(248,113,113,.45)}
+.rk .vl{width:46px;flex:0 0 46px;text-align:right;font-family:var(--mono);font-size:14px;font-weight:700;color:#eaf8ff}
+.rk .vl small{font-size:10px;color:#7fb4de;font-weight:400}
+
+/* 重点关注 */
+.focus{display:flex;flex-direction:column;gap:8px;height:100%;justify-content:center}
+.fc{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:7px;background:rgba(14,40,82,.46);border:1px solid rgba(56,189,248,.12);position:relative;overflow:hidden}
+.fc::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--c,#fbbf24)}
+.fc .nm{flex:1;min-width:0;font-size:13px;color:#dcecfb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fc .nm small{display:block;font-size:10px;color:#6f97c2;margin-top:2px;letter-spacing:.5px}
+.fc .st{flex:0 0 auto;font-size:11px;padding:2px 7px;border-radius:4px;color:var(--c,#fbbf24);border:1px solid color-mix(in srgb,var(--c,#fbbf24) 45%,transparent);background:rgba(251,191,36,.08)}
+.fc .st.r{color:#fb7185;border-color:rgba(251,113,133,.45);background:rgba(248,113,113,.08)}
+.fc .st.g{color:#6ee7b7;border-color:rgba(52,211,153,.45);background:rgba(52,211,153,.08)}
+
+/* 提醒流 */
+.alerts{position:relative;height:100%;overflow:hidden;
+  -webkit-mask-image:linear-gradient(180deg,transparent,#000 8%,#000 92%,transparent);
+  mask-image:linear-gradient(180deg,transparent,#000 8%,#000 92%,transparent)}
+.alerts-track{animation:roll 22s linear infinite}
+.alerts:hover .alerts-track{animation-play-state:paused}
+.al{display:flex;align-items:flex-start;gap:9px;padding:8px 4px;border-bottom:1px dashed rgba(56,189,248,.12)}
+.al .tm{flex:0 0 40px;font-family:var(--mono);font-size:11px;color:#5f8ab5;padding-top:2px}
+.al .dt{flex:0 0 7px;width:7px;height:7px;border-radius:50%;margin-top:5px;background:var(--c,#22d3ee);box-shadow:0 0 8px var(--c,#22d3ee)}
+.al .tx{flex:1;font-size:12px;line-height:1.5;color:#b8d4ee}
+.al .tx b{color:#eaf8ff;font-weight:500}
+.al .tx em{font-style:normal;color:#fb7185}
+.al .tx i{font-style:normal;color:#fbbf24}
+
+/* ============ 底栏 ============ */
+.ftr{position:relative;z-index:2;flex:0 0 34px;display:flex;align-items:center;justify-content:space-between;
+  font-size:11px;color:#4f7199;letter-spacing:1px;font-family:var(--mono);margin-top:10px}
+.ftr::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:linear-gradient(90deg,transparent,rgba(56,189,248,.35),transparent)}
+.ftr .l{display:flex;gap:20px;align-items:center}
+.ftr b{color:#7fb4de;font-weight:500}
+
+/* 提示框 */
+.tip{position:fixed;z-index:99;pointer-events:none;padding:9px 12px;border-radius:7px;font-size:12px;line-height:1.6;
+  background:rgba(5,18,42,.94);border:1px solid rgba(56,189,248,.45);box-shadow:0 8px 26px rgba(0,0,0,.55),0 0 18px rgba(34,211,238,.18);
+  color:#cfe6fa;opacity:0;transform:translateY(4px);transition:opacity .15s,transform .15s;white-space:nowrap}
+.tip.on{opacity:1;transform:none}
+.tip b{color:#fff;font-size:13px}
+.tip .row{display:flex;justify-content:space-between;gap:18px}
+.tip .row span:last-child{font-family:var(--mono);color:#8fd8f5}
+
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes scan{0%{top:-18%}100%{top:108%}}
+@keyframes pulse{0%{transform:scale(1);opacity:.85}100%{transform:scale(2.6);opacity:0}}
+@keyframes roll{0%{transform:translateY(0)}100%{transform:translateY(-50%)}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <header class="hdr">
+    <div class="hdr-l">
+      <span class="logo-chip"><img src="../assets/zlogo.png" alt="ZDNS"></span>
+      <span class="hdr-sys">客户巡检管理看板<b>INSPECTION COMMAND CENTER</b></span>
+    </div>
+    <div class="hdr-c">
+      <h1>客户巡检运营指挥大屏</h1>
+      <p>全国客户巡检态势 · 达标分析 · 风险预警</p>
+    </div>
+    <div class="hdr-r">
+      <span class="live"><i></i>实时监测</span>
+      <span class="clk" id="clock">--:--:--</span>
+      <span class="dt" id="date">2026-12-29<br>星期二</span>
+      <span class="demo-tag">概念稿 · 演示数据</span>
+    </div>
+  </header>
+
+  <section class="kpis" id="kpis"></section>
+
+  <main class="body">
+    <aside class="col">
+      <section class="panel">
+        <div class="p-hd"><i class="mk"></i><h3>综合达标总览</h3><span class="en">OVERALL</span><span class="more">本季度</span></div>
+        <div class="p-bd">
+          <div class="ov">
+            <div class="gauge-wrap">
+              <svg viewBox="0 0 200 200">
+                <defs>
+                  <linearGradient id="gg" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stop-color="#22d3ee"/><stop offset=".55" stop-color="#38bdf8"/><stop offset="1" stop-color="#34d399"/>
+                  </linearGradient>
+                </defs>
+                <circle class="g-ticks" cx="100" cy="100" r="93"/>
+                <circle class="g-track" cx="100" cy="100" r="78"/>
+                <circle class="g-val" id="gaugeVal" cx="100" cy="100" r="78" stroke-dasharray="490.09" stroke-dashoffset="490.09"/>
+              </svg>
+              <div class="gauge-c"><span class="num"><span id="gaugeNum">0.0</span><small>%</small></span><span class="lab">综合达标率</span></div>
+            </div>
+            <div class="ov-list">
+              <div class="ov-item" style="--c:#34d399"><div class="n" data-count="124">0</div><div class="t"><i></i>已达标</div></div>
+              <div class="ov-item" style="--c:#fbbf24"><div class="n" data-count="23">0</div><div class="t"><i></i>部分完成</div></div>
+              <div class="ov-item" style="--c:#f87171"><div class="n" data-count="15">0</div><div class="t"><i></i>未达标</div></div>
+              <div class="ov-item" style="--c:#a78bfa"><div class="n" data-count="9">0</div><div class="t"><i></i>维保风险</div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="p-hd"><i class="mk"></i><h3>巡检覆盖维度</h3><span class="en">COVERAGE</span><span class="more">实时快照</span></div>
+        <div class="p-bd">
+          <div class="rings" id="rings"></div>
+        </div>
+      </section>
+
+      <section class="panel grow2">
+        <div class="p-hd"><i class="mk"></i><h3>近 12 月巡检趋势</h3><span class="en">TREND</span><span class="more">单位：条</span></div>
+        <div class="p-bd">
+          <svg class="trend" id="trend" viewBox="0 0 400 196" preserveAspectRatio="none"></svg>
+        </div>
+      </section>
+    </aside>
+
+    <section class="panel map-panel">
+      <div class="p-hd"><i class="mk"></i><h3>全国客户巡检分布态势</h3><span class="en">NATIONAL MAP</span><span class="more" id="mapHdMeta">—</span></div>
+      <div class="p-bd">
+        <div class="map-chips" id="mapChips"></div>
+        <div class="map-stage">
+          <div class="map-deco d3"></div>
+          <div class="map-deco"></div>
+          <div class="map-deco d2"></div>
+          <div class="map-scan"></div>
+          <svg id="cnMap" viewBox="0 0 900 560" preserveAspectRatio="xMidYMid meet"></svg>
+        </div>
+        <div class="map-legend">
+          <div class="lg"><i class="sw top"></i>优 · 达标率 ≥ 88%</div>
+          <div class="lg"><i class="sw good"></i>良 · 80% – 88%</div>
+          <div class="lg"><i class="sw mid"></i>预警 · 70% – 80%</div>
+          <div class="lg"><i class="sw low"></i>风险 · &lt; 70%</div>
+          <div class="lg"><i class="sw none"></i>暂无客户数据</div>
+        </div>
+        <div class="map-meta" id="mapMeta"></div>
+        <div class="map-ticker" id="mapTicker"></div>
+      </div>
+    </section>
+
+    <aside class="col">
+      <section class="panel">
+        <div class="p-hd"><i class="mk"></i><h3>区域达标排行</h3><span class="en">RANKING</span><span class="more">TOP 7</span></div>
+        <div class="p-bd"><div class="rank" id="rank"></div></div>
+      </section>
+
+      <section class="panel">
+        <div class="p-hd"><i class="mk"></i><h3>重点关注客户</h3><span class="en">FOCUS</span><span class="more" id="focusMeta">—</span></div>
+        <div class="p-bd"><div class="focus" id="focus"></div></div>
+      </section>
+
+      <section class="panel grow2">
+        <div class="p-hd"><i class="mk"></i><h3>实时提醒</h3><span class="en">ALERTS</span><span class="more">滚动播报</span></div>
+        <div class="p-bd" style="padding-top:4px;padding-bottom:4px">
+          <div class="alerts"><div class="alerts-track" id="alerts"></div></div>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="ftr">
+    <div class="l">
+      <span>数据口径：<b>季度达标率 = 已达标客户 / 客户总数</b></span>
+      <span>覆盖范围：<b id="ftrScope">—</b></span>
+      <span>统计周期：<b>2026 Q4</b></span>
+    </div>
+    <div class="r">CONCEPT DRAFT · 演示数据，不代表真实业务 · ZDNS</div>
+  </footer>
+</div>
+<div class="tip" id="tip"></div>
+
+<script src="../assets/provinces.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  /* ================= 演示数据（概念稿） ================= */
+  var PROV = {
+    '北京': { c: 11, rate: 92, v: 286 }, '天津': { c: 6, rate: 88, v: 140 }, '河北': { c: 8, rate: 74, v: 168 },
+    '山西': { c: 4, rate: 69, v: 82 }, '内蒙古': { c: 3, rate: 61, v: 48 }, '辽宁': { c: 5, rate: 82, v: 104 },
+    '吉林': { c: 2, rate: 58, v: 32 }, '黑龙江': { c: 3, rate: 66, v: 56 }, '上海': { c: 10, rate: 95, v: 268 },
+    '江苏': { c: 12, rate: 91, v: 312 }, '浙江': { c: 10, rate: 89, v: 260 }, '安徽': { c: 6, rate: 77, v: 124 },
+    '福建': { c: 7, rate: 84, v: 150 }, '江西': { c: 4, rate: 72, v: 80 }, '山东': { c: 9, rate: 86, v: 224 },
+    '河南': { c: 5, rate: 79, v: 110 }, '湖北': { c: 7, rate: 83, v: 152 }, '湖南': { c: 5, rate: 76, v: 110 },
+    '广东': { c: 12, rate: 90, v: 330 }, '广西': { c: 3, rate: 68, v: 58 }, '海南': { c: 2, rate: 62, v: 34 },
+    '重庆': { c: 4, rate: 81, v: 88 }, '四川': { c: 7, rate: 78, v: 148 }, '贵州': { c: 3, rate: 64, v: 52 },
+    '云南': { c: 3, rate: 70, v: 64 }, '陕西': { c: 5, rate: 75, v: 102 }, '甘肃': { c: 2, rate: 57, v: 30 },
+    '新疆': { c: 2, rate: 55, v: 28 }, '宁夏': { c: 1, rate: 60, v: 16 }, '青海': { c: 1, rate: 52, v: 12 }
+  };
+  var REGIONS = [
+    { name: '华东', rate: 92, c: 66 }, { name: '华南', rate: 89, c: 33 }, { name: '华北', rate: 85, c: 42 },
+    { name: '华中', rate: 80, c: 24 }, { name: '西南', rate: 76, c: 17 }, { name: '东北', rate: 69, c: 10 },
+    { name: '西北', rate: 60, c: 8 }
+  ];
+  var TREND = { m: ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'], v: [96, 128, 112, 156, 142, 178, 165, 204, 192, 226, 238, 256] };
+  var COVER = [
+    { l: '巡检覆盖率', v: 92, c: '#22d3ee' }, { l: '分组达标率', v: 81, c: '#34d399' },
+    { l: '按期完成率', v: 87, c: '#60a5fa' }, { l: '附件完整率', v: 95, c: '#a78bfa' }
+  ];
+  var FOCUS = [
+    { n: '农行数据中心（北京）', m: '华北 · 季度巡检', st: '未巡检', cls: 'r', c: '#f87171' },
+    { n: '恒丰银行数据中心', m: '华东 · 分组 2/4 完成', st: '部分完成', cls: '', c: '#fbbf24' },
+    { n: '兰州银行', m: '西北 · 达标率 58%', st: '未达标', cls: 'r', c: '#f87171' },
+    { n: '广州农商行', m: '华南 · 维保 30 天内到期', st: '维保到期', cls: '', c: '#fbbf24' },
+    { n: '成都银行', m: '西南 · 分组 1/3 完成', st: '部分完成', cls: '', c: '#fbbf24' }
+  ];
+  var ALERTS = [
+    { t: '17:24', c: '#f87171', x: '<b>农行数据中心（北京）</b> 本季度尚未登记巡检记录' },
+    { t: '17:20', c: '#fbbf24', x: '<b>兰州银行</b> 季度达标率 <em>58%</em>，低于预警线 70%' },
+    { t: '17:12', c: '#fbbf24', x: '<b>恒丰银行数据中心</b> 分组「核心网络」未完成巡检' },
+    { t: '16:58', c: '#f87171', x: '<b>广州农商行</b> 维保将于 <em>30 天内</em> 到期，请尽快续保' },
+    { t: '16:40', c: '#22d3ee', x: '<b>成都银行</b> 巡检结果含 <i>异常项 2 条</i>，待复核' },
+    { t: '16:22', c: '#fbbf24', x: '<b>黑龙江分公司</b> 季度进度滞后，剩余 2 天' },
+    { t: '15:55', c: '#a78bfa', x: '<b>新疆分行</b> 半年期巡检窗口即将关闭' },
+    { t: '15:30', c: '#34d399', x: '<b>上海数据中心</b> 已完成本季度全部 4 个分组巡检' }
+  ];
+
+  var $ = function (id) { return document.getElementById(id); };
+  var fmt = function (n) { return Number(n).toLocaleString('zh-CN'); };
+  var statusCls = function (rate) { return rate >= 88 ? 'top' : rate >= 80 ? 'good' : rate >= 70 ? 'mid' : 'low'; };
+
+  /* ================= 汇总计算 ================= */
+  var totalC = 0, weighted = 0, totalV = 0, provN = 0;
+  Object.keys(PROV).forEach(function (k) { totalC += PROV[k].c; weighted += PROV[k].c * PROV[k].rate; totalV += PROV[k].v; provN++; });
+  var overallRate = totalC ? (weighted / totalC) : 0;
+
+  /* ================= 缩放适配 1920×1080 ================= */
+  function fit() {
+    var s = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+    $('stage').style.transform = 'scale(' + s + ')';
+  }
+  window.addEventListener('resize', fit); fit();
+
+  /* ================= 时钟 ================= */
+  function tick() {
+    var d = new Date();
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    $('clock').textContent = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+    $('date').innerHTML = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '<br>' + '日一二三四五六'.charAt(d.getDay()).replace(/^/, '星期');
+  }
+  tick(); setInterval(tick, 1000);
+
+  /* ================= 数字滚动 ================= */
+  function countUp(node, target, dec, suffix) {
+    var t0 = null, dur = 900;
+    function step(ts) {
+      if (!t0) t0 = ts;
+      var k = Math.min(1, (ts - t0) / dur);
+      var e = 1 - Math.pow(1 - k, 3);
+      var v = target * e;
+      node.textContent = dec ? v.toFixed(dec) : fmt(Math.round(v));
+      if (k < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+
+  /* ================= KPI ================= */
+  var ICONS = {
+    grid: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
+    target: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/></svg>',
+    pulse: '<svg viewBox="0 0 24 24"><path d="M3 12h4l2.5-7 4 14 2.5-7H21"/></svg>',
+    map: '<svg viewBox="0 0 24 24"><path d="M9 4 3 6.5v13L9 17l6 2.5 6-2.5v-13L15 6.5 9 4Z"/><path d="M9 4v13M15 6.5v13"/></svg>',
+    clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+    shield: '<svg viewBox="0 0 24 24"><path d="M12 3 5 6v5.5c0 4.2 2.9 7.4 7 9.5 4.1-2.1 7-5.3 7-9.5V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg>'
+  };
+  var KPIS = [
+    { ic: 'grid', lab: '客户总数', val: totalC, unit: '家', sub: '覆盖 <b>' + provN + '</b> 个省级区域', cls: '' },
+    { ic: 'target', lab: '综合达标率', val: overallRate, dec: 1, unit: '%', sub: '已达标 <b>124</b> · 部分 <b>23</b> · 未达标 <b>15</b>', cls: 'c-green' },
+    { ic: 'pulse', lab: '累计巡检记录', val: totalV, unit: '条', sub: '本季度新增 <b>386</b> 条', cls: '' },
+    { ic: 'map', lab: '覆盖省份', val: provN, unit: '个', sub: '华东 / 华南 密度最高', cls: '' },
+    { ic: 'clock', lab: '待处理客户', val: 38, unit: '家', sub: '距季度结束仅剩 <b>2</b> 天', cls: 'c-amber' },
+    { ic: 'shield', lab: '维保风险客户', val:9, unit: '家', sub: '30 天内到期 <b>4</b> 家', cls: 'c-red' }
+  ];
+  $('kpis').innerHTML = KPIS.map(function (k) {
+    return '<div class="kpi ' + k.cls + '"><div class="k-top">' + ICONS[k.ic] + '<span>' + k.lab + '</span></div>'
+      + '<div class="k-val"><span data-kv="' + k.val + '" data-dec="' + (k.dec || 0) + '">0</span><em>' + k.unit + '</em></div>'
+      + '<div class="k-sub">' + k.sub + '</div></div>';
+  }).join('');
+  Array.prototype.forEach.call(document.querySelectorAll('[data-kv]'), function (n, i) {
+    setTimeout(function () { countUp(n, Number(n.getAttribute('data-kv')), Number(n.getAttribute('data-dec') || 0)); }, i * 90);
+  });
+
+  /* ================= 综合达标仪表 ================= */
+  (function () {
+    var C = 2 * Math.PI * 78;
+    var el = $('gaugeVal');
+    el.setAttribute('stroke-dasharray', C.toFixed(2));
+    setTimeout(function () { el.setAttribute('stroke-dashoffset', (C * (1 - overallRate / 100)).toFixed(2)); }, 180);
+    countUp($('gaugeNum'), overallRate, 1);
+  })();
+
+  /* ================= 覆盖维度 4 环 ================= */
+  $('rings').innerHTML = COVER.map(function (r) {
+    var C = 2 * Math.PI * 32;
+    return '<div class="ring" style="--c:' + r.c + '"><div class="rw"><svg viewBox="0 0 78 78">'
+      + '<circle class="rt" cx="39" cy="39" r="32"/>'
+      + '<circle class="rv" cx="39" cy="39" r="32" stroke-dasharray="' + C.toFixed(2) + '" stroke-dashoffset="' + C.toFixed(2) + '" data-ring="' + r.v + '"/>'
+      + '</svg><div class="rn"><span data-rn="' + r.v + '">0</span><small>%</small></div></div><div class="rl">' + r.l + '</div></div>';
+  }).join('');
+  setTimeout(function () {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-ring]'), function (c) {
+      var C = 2 * Math.PI * 32, v = Number(c.getAttribute('data-ring'));
+      c.setAttribute('stroke-dashoffset', (C * (1 - v / 100)).toFixed(2));
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-rn]'), function (n) {
+      countUp(n, Number(n.getAttribute('data-rn')), 0);
+    });
+  }, 260);
+
+  /* ================= 趋势图 ================= */
+  (function () {
+    var W = 400, H = 196, L = 30, R = 10, T = 14, B = 26;
+    var vals = TREND.v, max = 280, min = 0;
+    var iw = W - L - R, ih = H - T - B;
+    var pts = vals.map(function (v, i) {
+      return [L + iw * i / (vals.length - 1), T + ih * (1 - (v - min) / (max - min))];
+    });
+    function smooth(p) {
+      var d = 'M' + p[0][0].toFixed(1) + ' ' + p[0][1].toFixed(1);
+      for (var i = 0; i < p.length - 1; i++) {
+        var p0 = p[i - 1] || p[i], p1 = p[i], p2 = p[i + 1], p3 = p[i + 2] || p2;
+        var c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6;
+        var c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6;
+        d += ' C' + c1x.toFixed(1) + ' ' + c1y.toFixed(1) + ',' + c2x.toFixed(1) + ' ' + c2y.toFixed(1) + ',' + p2[0].toFixed(1) + ' ' + p2[1].toFixed(1);
+      }
+      return d;
+    }
+    var line = smooth(pts);
+    var area = line + ' L' + pts[pts.length - 1][0].toFixed(1) + ' ' + (T + ih) + ' L' + pts[0][0].toFixed(1) + ' ' + (T + ih) + ' Z';
+    var html = '<defs>'
+      + '<linearGradient id="tg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3b82f6"/><stop offset=".55" stop-color="#22d3ee"/><stop offset="1" stop-color="#34d399"/></linearGradient>'
+      + '<linearGradient id="ta" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22d3ee" stop-opacity=".38"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></linearGradient>'
+      + '<filter id="glow" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="2.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>'
+      + '</defs>';
+    for (var g = 0; g <= 4; g++) {
+      var y = T + ih * g / 4, val = Math.round(max - (max - min) * g / 4);
+      html += '<line x1="' + L + '" y1="' + y + '" x2="' + (W - R) + '" y2="' + y + '" stroke="rgba(56,189,248,.12)" stroke-dasharray="3 4"/>'
+        + '<text x="' + (L - 6) + '" y="' + (y + 3) + '" text-anchor="end" font-size="9" fill="#4f7199" font-family="monospace">' + val + '</text>';
+    }
+    html += '<path d="' + area + '" fill="url(#ta)"/>'
+      + '<path d="' + line + '" fill="none" stroke="url(#tg)" stroke-width="2.2" filter="url(#glow)" stroke-linecap="round"/>';
+    pts.forEach(function (p, i) {
+      html += '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="2.6" fill="#031024" stroke="#67e8f9" stroke-width="1.4"/>';
+      if (i % 2 === 0) html += '<text x="' + p[0].toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="9" fill="#5f8ab5" font-family="monospace">' + TREND.m[i].replace('月', '') + '</text>';
+    });
+    var last = pts[pts.length - 1];
+    html += '<circle cx="' + last[0].toFixed(1) + '" cy="' + last[1].toFixed(1) + '" r="7" fill="none" stroke="#34d399" stroke-width="1.2" opacity=".7"><animate attributeName="r" values="3;10;3" dur="2s" repeatCount="indefinite"/><animate attributeName="opacity" values=".9;0;.9" dur="2s" repeatCount="indefinite"/></circle>'
+      + '<circle cx="' + last[0].toFixed(1) + '" cy="' + last[1].toFixed(1) + '" r="3.6" fill="#6ee7b7" filter="url(#glow)"/>';
+    $('trend').innerHTML = html;
+  })();
+
+  /* ================= 地图 ================= */
+  (function () {
+    var svg = $('cnMap');
+    var raw = window.__PROVINCES_RAW || [];
+    if (!raw.length) { svg.innerHTML = '<text x="450" y="280" text-anchor="middle" fill="#6f97c2" font-size="14">省界数据未加载</text>'; return; }
+
+    function decodePolys(s) {
+      if (!s) return [];
+      return s.split('|').map(function (polyStr) {
+        return polyStr.split('~').map(function (rs) {
+          var out = [], px = 0, py = 0;
+          rs.split(';').forEach(function (tok, i) {
+            var a = tok.split(',');
+            var dx = parseInt(a[0], 36), dy = parseInt(a[1], 36);
+            if (i === 0) { px = dx; py = dy; } else { px += dx; py += dy; }
+            out.push([px / 10000, py / 10000]);
+          });
+          return out;
+        });
+      });
+    }
+
+    var W = 900, H = 560, PAD = 22, COSF = Math.cos(35 * Math.PI / 180);
+    var minLng = 999, maxLng = -999, minLat = 999, maxLat = -999;
+    raw.forEach(function (p) {
+      p._rings = decodePolys(p.polys);
+      p._rings.forEach(function (poly) { poly.forEach(function (ring) {
+        ring.forEach(function (pt) {
+          if (pt[0] < minLng) minLng = pt[0]; if (pt[0] > maxLng) maxLng = pt[0];
+          if (pt[1] < minLat) minLat = pt[1]; if (pt[1] > maxLat) maxLat = pt[1];
+        });
+      }); });
+    });
+    var xr = (maxLng - minLng) * COSF, yr = (maxLat - minLat);
+    var k = Math.min((W - 2 * PAD) / xr, (H - 2 * PAD) / yr);
+    var ox = (W - xr * k) / 2, oy = (H - yr * k) / 2;
+    function proj(pt) { return [ox + (pt[0] - minLng) * COSF * k, oy + (maxLat - pt[1]) * k]; }
+
+    var html = '<defs>'
+      + '<linearGradient id="gTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d9488"/><stop offset="1" stop-color="#34d399"/></linearGradient>'
+      + '<linearGradient id="gGood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d4ed8"/><stop offset="1" stop-color="#22d3ee"/></linearGradient>'
+      + '<linearGradient id="gMid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b45309"/><stop offset="1" stop-color="#fbbf24"/></linearGradient>'
+      + '<linearGradient id="gLow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9f1239"/><stop offset="1" stop-color="#fb7185"/></linearGradient>'
+      + '<filter id="mglow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>'
+      + '</defs><g class="map-provs">';
+
+    var dots = '', labels = '';
+    raw.forEach(function (p) {
+      var d = '';
+      p._rings.forEach(function (poly) {
+        poly.forEach(function (ring) {
+          ring.forEach(function (pt, i) {
+            var q = proj(pt);
+            d += (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1);
+          });
+          d += 'Z';
+        });
+      });
+      var info = PROV[p.name];
+      var cls = info ? statusCls(info.rate) : 'none';
+      html += '<g class="pv pv-' + cls + '" data-name="' + p.name + '"><path d="' + d + '" fill-rule="evenodd"/></g>';
+      if (info) {
+        var c = proj(p.center);
+        var r = 3.4 + Math.sqrt(info.c) * 1.15;
+        dots += '<circle class="pulse c-' + cls + '" cx="' + c[0].toFixed(1) + '" cy="' + c[1].toFixed(1) + '" r="' + r.toFixed(1) + '"/>'
+          + '<circle class="pdot c-' + cls + '" cx="' + c[0].toFixed(1) + '" cy="' + c[1].toFixed(1) + '" r="' + r.toFixed(1) + '" filter="url(#mglow)"/>';
+      }
+    });
+    html += '</g>' + dots + labels;
+    svg.innerHTML = html;
+
+    /* 地图角标信息 */
+    $('mapChips').innerHTML = '<span class="chip">覆盖省份 <b>' + provN + '</b></span>'
+      + '<span class="chip">客户总数 <b>' + totalC + '</b></span>'
+      + '<span class="chip g">综合达标率 <b>' + overallRate.toFixed(1) + '%</b></span>';
+    $('mapHdMeta').textContent = '实时 · 自动刷新 60s';
+    var now = new Date(), pp = function (n) { return (n < 10 ? '0' : '') + n; };
+    $('mapMeta').innerHTML = '数据更新时间 <b>' + pp(now.getHours()) + ':' + pp(now.getMinutes()) + ':' + pp(now.getSeconds()) + '</b><br>数据口径 <b>2026 Q4 季度巡检</b>';
+    $('mapTicker').innerHTML = ''
+      + '<span class="tk">应检客户<b>' + totalC + '</b></span>'
+      + '<span class="tk ok">已达标<b>124</b></span>'
+      + '<span class="tk warn">部分完成<b>23</b></span>'
+      + '<span class="tk danger">未达标<b>15</b></span>'
+      + '<span class="tk danger">逾期未检<b>5</b></span>'
+      + '<span class="tk warn">维保预警<b>9</b></span>'
+      + '<span class="tk">累计巡检记录<b>' + fmt(totalV) + '</b></span>';
+
+    /* 悬停提示 */
+    var tip = $('tip');
+    Array.prototype.forEach.call(svg.querySelectorAll('.pv'), function (g) {
+      g.addEventListener('mousemove', function (ev) {
+        var name = g.getAttribute('data-name'), info = PROV[name];
+        tip.innerHTML = '<b>' + name + '</b>'
+          + (info
+            ? '<div class="row"><span>客户数</span><span>' + info.c + ' 家</span></div>'
+              + '<div class="row"><span>达标率</span><span>' + info.rate + '%</span></div>'
+              + '<div class="row"><span>累计巡检</span><span>' + fmt(info.v) + ' 条</span></div>'
+            : '<div class="row"><span>暂无客户数据</span><span>—</span></div>');
+        tip.classList.add('on');
+        var x = ev.clientX + 16, y = ev.clientY + 14;
+        if (x + 190 > window.innerWidth) x = ev.clientX - 190;
+        if (y + 110 > window.innerHeight) y = ev.clientY - 110;
+        tip.style.left = x + 'px'; tip.style.top = y + 'px';
+      });
+      g.addEventListener('mouseleave', function () { tip.classList.remove('on'); });
+    });
+  })();
+
+  /* ================= 区域排行 ================= */
+  $('rank').innerHTML = REGIONS.map(function (r, i) {
+    var cls = r.rate >= 85 ? '' : r.rate >= 75 ? 'mid' : 'low';
+    return '<div class="rk ' + cls + '"><span class="no">' + (i + 1) + '</span><span class="nm">' + r.name + '</span>'
+      + '<span class="tr"><i data-w="' + r.rate + '"></i></span>'
+      + '<span class="vl">' + r.rate + '<small>%</small></span></div>';
+  }).join('');
+  setTimeout(function () {
+    Array.prototype.forEach.call(document.querySelectorAll('.rk .tr i'), function (b) { b.style.width = b.getAttribute('data-w') + '%'; });
+  }, 240);
+
+  /* ================= 重点关注 ================= */
+  $('focusMeta').textContent = FOCUS.length + ' 家待跟进';
+  $('focus').innerHTML = FOCUS.map(function (f) {
+    return '<div class="fc" style="--c:' + f.c + '"><div class="nm">' + f.n + '<small>' + f.m + '</small></div>'
+      + '<span class="st ' + f.cls + '">' + f.st + '</span></div>';
+  }).join('');
+
+  /* ================= 提醒流（无缝滚动，双份内容） ================= */
+  function alertHtml(a) {
+    return '<div class="al" style="--c:' + a.c + '"><span class="tm">' + a.t + '</span><span class="dt"></span><span class="tx">' + a.x + '</span></div>';
+  }
+  var one = ALERTS.map(alertHtml).join('');
+  $('alerts').innerHTML = one + one;
+
+  $('ftrScope').textContent = provN + ' 个省级区域 · ' + totalC + ' 家客户 · ' + fmt(totalV) + ' 条巡检记录';
+})();
+</script>
+</body>
+</html>
