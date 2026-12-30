@@ -508,7 +508,25 @@
   /* ---------------- 地图 ---------------- */
   var MAP = null;
   var PROV_LOADING = false;
+  var CITY_LOADING = false, CITY_FAILED = false;
   var DOT_INFO = {};
+
+  /* 紧凑编码解码：polys 由「|」分多边形、「~」分环，环内点以 base36 差值 ×10000 表示 lng,lat */
+  function decodePolys(s) {
+    if (!s) return [];
+    return s.split('|').map(function (polyStr) {
+      return polyStr.split('~').map(function (rs) {
+        var out = [], px = 0, py = 0;
+        rs.split(';').forEach(function (tok, i) {
+          var a = tok.split(',');
+          var dx = parseInt(a[0], 36), dy = parseInt(a[1], 36);
+          if (i === 0) { px = dx; py = dy; } else { px += dx; py += dy; }
+          out.push([px / 10000, py / 10000]);
+        });
+        return out;
+      });
+    });
+  }
 
   /* 账号责任区域：非超管只展示自己区域配置里负责的省份；未配置时退回有客户的省份 */
   function allowedProvinces(d) {
@@ -530,21 +548,6 @@
   function buildMap(raw, key) {
     var W = 900, H = 560, PAD = 24, COSF = Math.cos(35 * Math.PI / 180);
     var minLng = 999, maxLng = -999, minLat = 999, maxLat = -999;
-    function decodePolys(s) {
-      if (!s) return [];
-      return s.split('|').map(function (polyStr) {
-        return polyStr.split('~').map(function (rs) {
-          var out = [], px = 0, py = 0;
-          rs.split(';').forEach(function (tok, i) {
-            var a = tok.split(',');
-            var dx = parseInt(a[0], 36), dy = parseInt(a[1], 36);
-            if (i === 0) { px = dx; py = dy; } else { px += dx; py += dy; }
-            out.push([px / 10000, py / 10000]);
-          });
-          return out;
-        });
-      });
-    }
     raw.forEach(function (p) {
       p._rings = decodePolys(p.polys);
       p._rings.forEach(function (poly) {
@@ -581,6 +584,96 @@
     return MAP;
   }
 
+  /* 地级市界与主要地点名称（assets/citymap.js，按需异步加载；失败则静默降级为纯省界图） */
+  function ensureCityMap() {
+    if (window.__CITYMAP_RAW || CITY_LOADING || CITY_FAILED) return;
+    CITY_LOADING = true;
+    var s = document.createElement('script');
+    s.src = 'assets/citymap.js?v=20261230a';
+    s.async = true;
+    s.onload = function () {
+      CITY_LOADING = false;
+      if (MAP) MAP._cgeo = null;
+      render();
+    };
+    s.onerror = function () { CITY_LOADING = false; CITY_FAILED = true; };
+    document.head.appendChild(s);
+  }
+
+  function cityGeoOf(map) {
+    var raw = window.__CITYMAP_RAW;
+    if (!raw) return null;
+    var sig = map.raw.map(function (p) { return p.name; }).join('|');
+    if (map._cgeo && map._cgeo.sig === sig) return map._cgeo;
+    var d = '', pts = [];
+    map.raw.forEach(function (p) {
+      var g = raw[p.name];
+      if (!g) return;
+      if (g.b) {
+        decodePolys(g.b).forEach(function (poly) {
+          poly.forEach(function (ring) {
+            if (!ring || ring.length < 3) return;
+            for (var i = 0; i < ring.length; i++) {
+              var q = map.proj(ring[i][0], ring[i][1]);
+              d += (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1);
+            }
+            d += 'Z';
+          });
+        });
+      }
+      (g.p || []).forEach(function (it) {
+        var q = map.proj(it[1], it[2]);
+        pts.push({ n: it[0], x: q[0], y: q[1], lv: 1 });
+      });
+      (g.c || []).forEach(function (it) {
+        var q = map.proj(it[1], it[2]);
+        pts.push({ n: it[0], x: q[0], y: q[1], lv: 2 });
+      });
+    });
+    map._cgeo = { sig: sig, d: d, lbl: placeMapLabels(pts, map.W, map.H) };
+    return map._cgeo;
+  }
+
+  /* 标签避让：地级市优先，县区填充剩余空隙；估算字宽做包围盒碰撞检测 */
+  function placeMapLabels(pts, W, H) {
+    if (!pts.length) return '';
+    var placed = [], out = '', countyCount = 0;
+    function textW(txt, fs) {
+      var w = 0;
+      for (var i = 0; i < txt.length; i++) w += (txt.charCodeAt(i) > 255 ? fs : fs * 0.56);
+      return w;
+    }
+    function free(b) {
+      if (b.x0 < 10 || b.x1 > W - 10 || b.y0 < 8 || b.y1 > H - 8) return false;
+      for (var i = 0; i < placed.length; i++) {
+        var o = placed[i];
+        if (!(b.x1 < o.x0 || b.x0 > o.x1 || b.y1 < o.y0 || b.y0 > o.y1)) return false;
+      }
+      return true;
+    }
+    pts.forEach(function (p) {
+      if (p.lv === 1) {
+        var fs1 = 10, w1 = textW(p.n, fs1), h1 = fs1 + 2;
+        var tx1 = p.x, ty1 = p.y - 7;
+        var b1 = { x0: tx1 - w1 / 2 - 3, x1: tx1 + w1 / 2 + 3, y0: ty1 - h1 / 2 - 2, y1: ty1 + h1 / 2 + 2 };
+        if (!free(b1)) return;
+        placed.push(b1);
+        out += '<circle class="sc-pld" cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="1.6"/>'
+          + '<text class="sc-pl sc-pl1" x="' + tx1.toFixed(1) + '" y="' + ty1.toFixed(1) + '">' + esc(p.n) + '</text>';
+      }
+    });
+    pts.forEach(function (p) {
+      if (p.lv !== 2 || countyCount >= 220) return;
+      var fs2 = 8, w2 = textW(p.n, fs2), h2 = fs2 + 1;
+      var b2 = { x0: p.x - w2 / 2 - 2.2, x1: p.x + w2 / 2 + 2.2, y0: p.y - h2 / 2 - 1.4, y1: p.y + h2 / 2 + 1.4 };
+      if (!free(b2)) return;
+      placed.push(b2);
+      countyCount++;
+      out += '<text class="sc-pl sc-pl2" x="' + p.x.toFixed(1) + '" y="' + p.y.toFixed(1) + '">' + esc(p.n) + '</text>';
+    });
+    return out;
+  }
+
   function renderMap(d) {
     var svg = $('scrMap');
     if (!svg) return;
@@ -615,6 +708,14 @@
       html += '<g class="sc-pv sc-pv-' + cls + (info ? ' has' : '') + '" data-name="' + esc(p.name) + '"><path d="' + dd + '" fill-rule="evenodd"/></g>';
     });
     html += '</g>';
+
+    /* 市界与主要地点名称（在省面之上、客户点位之下；pointer-events:none 不挡交互） */
+    var cgeo = cityGeoOf(map);
+    if (!cgeo) ensureCityMap();
+    else {
+      if (cgeo.d) html += '<g class="sc-cityb" aria-hidden="true"><path d="' + cgeo.d + '"/></g>';
+      if (cgeo.lbl) html += '<g class="sc-places" aria-hidden="true">' + cgeo.lbl + '</g>';
+    }
 
     /* 客户点位：优先真实经纬度（lng/lat），否则回退省份中心；按巡检状态分色闪烁，可点击 */
     var dots = '';

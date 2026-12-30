@@ -214,6 +214,15 @@
 #overviewView #scrMap .sc-pt:hover .sc-dot{stroke:#fff;stroke-width:1.6;}
 #overviewView #scrMap .sc-pt:hover .sc-hit{fill:rgba(125,211,252,.12);}
 #overviewView #scrMap .sc-no{font-size:13px;fill:#6f97c2;}
+/* 总览态势地图：地级市界与主要地点名称（市/区/县），不拦截鼠标交互 */
+#overviewView #scrMap .sc-cityb{pointer-events:none;}
+#overviewView #scrMap .sc-cityb path{fill:none;stroke:rgba(226,248,255,.42);stroke-width:.55;stroke-linejoin:round;}
+#overviewView #scrMap .sc-places{pointer-events:none;user-select:none;-webkit-user-select:none;}
+#overviewView #scrMap .sc-pl{text-anchor:middle;dominant-baseline:central;paint-order:stroke fill;
+  stroke-linejoin:round;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;}
+#overviewView #scrMap .sc-pl1{font-size:10px;font-weight:600;fill:#f2fcff;stroke:rgba(2,14,28,.82);stroke-width:2.2px;letter-spacing:.4px;}
+#overviewView #scrMap .sc-pl2{font-size:8px;font-weight:400;fill:rgba(222,243,255,.84);stroke:rgba(2,14,28,.62);stroke-width:1.6px;letter-spacing:.2px;}
+#overviewView #scrMap .sc-pld{fill:#ffffff;stroke:rgba(2,14,28,.65);stroke-width:.7;}
 #overviewView .scr-legend{position:absolute;left:12px;bottom:42px;z-index:4;display:flex;flex-wrap:wrap;gap:4px 10px;max-width:96%;
   padding:6px 10px;border-radius:7px;background:rgba(6,22,48,.9);border:1px solid rgba(56,189,248,.22);backdrop-filter:blur(3px);}
 #overviewView .scr-legend span{display:inline-flex;align-items:center;gap:5px;font-size:10px;color:#9dc3e8;white-space:nowrap;}
