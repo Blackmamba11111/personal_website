@@ -4401,14 +4401,14 @@
     var claimed = {};   // 省份去重：即使数据中同省被多个区域包含，也只绘制一次
     DB.regions.forEach(function (r) {
       var sid = 'rg_' + r.id;
-      /* 区域按自身配色做浅色透明填充（18%），描边同色实心；高德需把 alpha 交给
+      /* 区域按自身配色做更淡的透明填充（8%），描边同色实心保留边界识别；高德需把 alpha 交给
          fillOpacity，这里仍用 rgba 由 TMap 门面的 fillOf 拆解（见 buildTMapFacade） */
       polyStyles[sid] = new TMap.PolygonStyle({
-        color: hexToRgba(r.color, 0.18),
+        color: hexToRgba(r.color, 0.08),
         showBorder: true, borderColor: r.color, borderWidth: 1.5
       });
       circStyles[sid] = new TMap.CircleStyle({
-        color: hexToRgba(r.color, 0.18),
+        color: hexToRgba(r.color, 0.08),
         showBorder: true, borderColor: r.color, borderWidth: 1.5
       });
       (r.provinces || []).forEach(function (pn) {
