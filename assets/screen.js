@@ -526,11 +526,12 @@
         + '<span class="d">' + esc(String(v.date || '').slice(5)) + (v.by ? ' · ' + esc(v.by) : '') + '</span>'
         + '</div>';
     }).join('');
-    box.innerHTML = '<div class="scr-rec-track">' + one + one + '</div>';
+    box.innerHTML = '<div class="scr-rec-view"><div class="scr-rec-track">' + one + one + '</div></div>';
+    var view = box.querySelector('.scr-rec-view');
     var track = box.querySelector('.scr-rec-track');
     if (!track) return;
     var oneW = track.scrollWidth / 2;
-    var avail = box.clientWidth || 0;
+    var avail = (view && view.clientWidth) || box.clientWidth || 0;
     if (!avail || oneW > avail * 0.82) {
       track.className = 'scr-rec-track on';
       var dur = Math.max(18, Math.round((oneW || 900) / 48));
