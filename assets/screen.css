@@ -10,7 +10,7 @@
   --surface:#0b1e3c; --surface-2:rgba(56,189,248,.08); --surface-3:rgba(56,189,248,.12);
   --line:rgba(56,189,248,.22); --line-2:rgba(56,189,248,.1);
   --mono:var(--font-mono);
-  background:#030812;background-image:none;color:#e8f2ff;overflow:hidden;
+  background:#030812 !important;background-color:#030812 !important;background-image:none !important;color:#e8f2ff;overflow:hidden;
 }
 #overviewView::before{
   content:"";position:absolute;inset:0;pointer-events:none;
@@ -88,12 +88,15 @@
 #overviewView .ov-kpi.k-danger .val{color:#ffe4e4;text-shadow:0 0 16px rgba(248,113,113,.45);}
 #overviewView .ov-kpi .meta{display:block;margin-top:5px;font-size:10.5px;color:#6f97c2;line-height:1.45;}
 #overviewView .ov-kpi .meta b{color:#9fe6ff;font-weight:500;}
-#overviewView .ov-kpi .subbar{display:flex;gap:2px;height:5px;margin-top:6px;border-radius:3px;overflow:hidden;background:rgba(56,189,248,.12);}
+#overviewView .ov-kpi .subbar{position:relative;display:flex;gap:2px;height:5px;margin-top:6px;border-radius:3px;overflow:hidden;background:rgba(56,189,248,.12);}
+#overviewView .ov-kpi .subbar::after{content:"";position:absolute;top:0;bottom:0;left:0;width:36%;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.8),transparent);transform:translateX(-130%);animation:scr-sweep 2.8s linear infinite;}
 #overviewView .ov-kpi .subbar i{display:block;height:100%;transform-origin:left center;animation:scr-grow .8s cubic-bezier(.2,.8,.2,1) both;}
 
 /* ---------- 主体三栏 ---------- */
-#overviewView .scr-main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(290px,22vw) minmax(0,1fr) minmax(290px,22vw);gap:12px;}
-#overviewView .scr-col{display:flex;flex-direction:column;gap:10px;min-height:0;}
+#overviewView .scr-main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(290px,22vw) minmax(0,1fr) minmax(290px,22vw);gap:12px;
+  background:#030812;}
+#overviewView .scr-col{display:flex;flex-direction:column;gap:10px;min-height:0;background:#030812;}
 
 /* 面板：实底渐变（不再透出背景网格）+ 干净圆角，去掉错位角标 */
 #overviewView .scr-panel{position:relative;display:flex;flex-direction:column;min-height:0;border-radius:10px;overflow:hidden;
@@ -103,9 +106,13 @@
   transition:border-color .18s,box-shadow .18s,transform .18s;}
 #overviewView .scr-panel:hover{border-color:rgba(125,211,252,.62);transform:translateY(-1px);
   box-shadow:0 0 0 1px rgba(56,189,248,.16),0 0 26px rgba(34,211,238,.2),0 12px 26px rgba(0,0,0,.45),inset 0 0 36px rgba(34,211,238,.07);}
+#overviewView .scr-panel{--sheen-delay:0s;}
+#overviewView .scr-col>.scr-panel:nth-of-type(2){--sheen-delay:2.7s;}
+#overviewView .scr-col>.scr-panel:nth-of-type(3){--sheen-delay:5.4s;}
 #overviewView .scr-panel::after{content:"";position:absolute;inset:0;z-index:6;pointer-events:none;opacity:0;
-  background:linear-gradient(108deg,transparent 34%,rgba(125,211,252,.12) 47%,rgba(125,211,252,.02) 53%,transparent 64%);}
-#overviewView .scr-panel:hover::after{animation:scr-sheen .85s ease-out;}
+  background:linear-gradient(108deg,transparent 34%,rgba(125,211,252,.12) 47%,rgba(125,211,252,.02) 53%,transparent 64%);
+  animation:scr-idle 9s linear infinite;animation-delay:var(--sheen-delay,0s);}
+#overviewView .scr-panel:hover::after{animation:scr-sheen .85s ease-out;animation-delay:0s;}
 #overviewView .scr-col>.scr-panel{flex:1 1 0;}
 #overviewView .scr-col>.scr-grow{flex:1.32 1 0;}
 #overviewView .scr-phd{flex:0 0 34px;display:flex;align-items:center;gap:8px;padding:0 13px;position:relative;
@@ -128,7 +135,7 @@
 #overviewView .scr-gauge svg{width:100%;height:100%;transform:rotate(-90deg);display:block;}
 #overviewView .sc-gt{fill:none;stroke:rgba(56,189,248,.14);stroke-width:9;}
 #overviewView .sc-gv{fill:none;stroke:url(#scGg);stroke-width:9;stroke-linecap:round;
-  filter:drop-shadow(0 0 6px rgba(34,211,238,.8));transition:stroke-dashoffset 1.1s cubic-bezier(.2,.8,.2,1);}
+  filter:drop-shadow(0 0 6px rgba(34,211,238,.8));animation:scr-arc 1.35s cubic-bezier(.2,.8,.2,1) both;}
 #overviewView .sc-gc{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;}
 #overviewView .sc-gn{font-family:var(--mono);font-size:27px;font-weight:700;line-height:1;color:#fff;text-shadow:0 0 18px rgba(56,189,248,.8);font-variant-numeric:tabular-nums;}
 #overviewView .sc-gn small{font-size:11px;color:#8fd8f5;margin-left:1px;}
@@ -152,7 +159,7 @@
 #overviewView .scr-rw svg{width:100%;height:100%;transform:rotate(-90deg);display:block;}
 #overviewView .scr-rt{fill:none;stroke:rgba(56,189,248,.13);stroke-width:5;}
 #overviewView .scr-rv{fill:none;stroke:var(--c,#22d3ee);stroke-width:5;stroke-linecap:round;
-  filter:drop-shadow(0 0 5px var(--c,#22d3ee));transition:stroke-dashoffset 1.1s cubic-bezier(.2,.8,.2,1);}
+  filter:drop-shadow(0 0 5px var(--c,#22d3ee));animation:scr-arc 1.35s cubic-bezier(.2,.8,.2,1) both;}
 #overviewView .scr-rn{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
   font-family:var(--mono);font-size:15px;font-weight:700;color:#eaf8ff;font-variant-numeric:tabular-nums;}
 #overviewView .scr-rn small{font-size:8px;color:#7fb4de;margin-left:1px;}
@@ -194,11 +201,10 @@
 #overviewView #scrMap .sc-pv-none path{fill:#123059;stroke:rgba(72,132,196,.42);}
 #overviewView #scrMap .sc-pt{cursor:pointer;}
 #overviewView #scrMap .sc-hit{fill:transparent;}
-#overviewView #scrMap .sc-dot{stroke:rgba(255,255,255,.85);stroke-width:.9;animation:scr-breathe 2s ease-in-out infinite;transform-box:fill-box;transform-origin:center;}
+#overviewView #scrMap .sc-dot{stroke:rgba(255,255,255,.85);stroke-width:.9;}
 #overviewView #scrMap .sc-dot.ok{fill:#34d399;} #overviewView #scrMap .sc-dot.part{fill:#fbbf24;} #overviewView #scrMap .sc-dot.miss{fill:#f87171;}
-#overviewView #scrMap .sc-dot.part{animation-duration:1.5s;} #overviewView #scrMap .sc-dot.miss{animation-duration:1s;}
-#overviewView #scrMap .sc-pulse{fill:none;stroke-width:1.3;transform-box:fill-box;transform-origin:center;animation:scr-pulse 2.4s ease-out infinite;}
-#overviewView #scrMap .sc-pulse.ok{stroke:#34d399;} #overviewView #scrMap .sc-pulse.part{stroke:#fbbf24;animation-duration:1.5s;} #overviewView #scrMap .sc-pulse.miss{stroke:#f87171;animation-duration:1s;}
+#overviewView #scrMap .sc-pulse{fill:none;stroke-width:1.3;}
+#overviewView #scrMap .sc-pulse.ok{stroke:#34d399;} #overviewView #scrMap .sc-pulse.part{stroke:#fbbf24;} #overviewView #scrMap .sc-pulse.miss{stroke:#f87171;}
 #overviewView #scrMap .sc-pt:hover .sc-dot{stroke:#fff;stroke-width:1.6;}
 #overviewView #scrMap .sc-pt:hover .sc-hit{fill:rgba(125,211,252,.12);}
 #overviewView #scrMap .sc-no{font-size:13px;fill:#6f97c2;}
@@ -246,7 +252,9 @@
 #overviewView button.ov-r-row:hover{background:rgba(56,189,248,.12);transform:translateX(2px);box-shadow:0 0 12px rgba(34,211,238,.14);}
 #overviewView button.ov-r-row:hover .ov-r-name{color:#7ee0f5;}
 #overviewView .ov-r-name{font-size:11.5px;color:#cfe6fa;letter-spacing:.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-#overviewView .ov-r-track{display:flex;gap:1px;height:8px;border-radius:4px;overflow:hidden;background:rgba(56,189,248,.1);}
+#overviewView .ov-r-track{position:relative;display:flex;gap:1px;height:8px;border-radius:4px;overflow:hidden;background:rgba(56,189,248,.1);}
+#overviewView .ov-r-track::after{content:"";position:absolute;top:0;bottom:0;left:0;width:28%;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.62),transparent);transform:translateX(-130%);animation:scr-sweep 2.8s linear infinite;}
 #overviewView .ov-r-track i{display:block;height:100%;flex:0 0 auto;transform-origin:left center;animation:scr-grow .8s cubic-bezier(.2,.8,.2,1) both;}
 #overviewView .ov-r-num{font-family:var(--mono);font-size:10px;color:#8fb6da;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;}
 
@@ -318,6 +326,9 @@
 @keyframes scr-hflash{0%{box-shadow:0 0 0 0 rgba(125,211,252,0);}35%{box-shadow:0 0 18px 2px rgba(125,211,252,.45);}100%{box-shadow:0 0 0 0 rgba(125,211,252,0);}}
 @keyframes scr-sheen{0%{opacity:0;transform:translateX(-72%);}25%{opacity:1;}100%{opacity:0;transform:translateX(72%);}}
 @keyframes scr-marq{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@keyframes scr-arc{from{stroke-dashoffset:var(--full,0)}to{stroke-dashoffset:var(--off,0)}}
+@keyframes scr-idle{0%,84%{opacity:0;transform:translateX(-72%)}88%{opacity:.85}95%,100%{opacity:0;transform:translateX(72%)}}
+@keyframes scr-sweep{0%{transform:translateX(-130%)}60%,100%{transform:translateX(330%)}}
 
 /* ---------- 适配 ---------- */
 @media (max-width:1500px){
@@ -355,4 +366,17 @@
 }
 @media (prefers-reduced-motion:reduce){
   #overviewView *, #overviewView *::before, #overviewView *::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;}
+  /* 大屏投屏需求优先：入场动画与持续动态必须可见 */
+  #overviewView .sc-gv,#overviewView .scr-rv{animation-duration:1.35s !important;animation-iteration-count:1 !important;}
+  #overviewView .scr-trend .sc-line{animation-duration:1.5s !important;animation-iteration-count:1 !important;}
+  #overviewView .scr-trend .sc-area{animation-duration:1.1s !important;animation-iteration-count:1 !important;}
+  #overviewView .scr-panel::after{animation:scr-idle 9s linear infinite !important;animation-delay:var(--sheen-delay,0s) !important;}
+  #overviewView .scr-panel:hover::after{animation:scr-sheen .85s ease-out !important;animation-delay:0s !important;}
+  #overviewView .ov-kpi .subbar::after,#overviewView .ov-r-track::after{animation:scr-sweep 2.8s linear infinite !important;}
+  #overviewView .scr-deco{animation:scr-spin 60s linear infinite !important;}
+  #overviewView .scr-deco.d2{animation-duration:42s !important;animation-direction:reverse !important;}
+  #overviewView .scr-deco.d3{animation-duration:90s !important;}
+  #overviewView .scr-scan{animation:scr-scan 7s linear infinite !important;}
+  #overviewView .scr-rec-track.on{animation:scr-marq var(--dur,60s) linear infinite !important;}
+  #overviewView .ov-t-dot{animation:scr-breathe 2s ease-in-out infinite !important;}
 }

@@ -147,20 +147,8 @@
     };
   }
 
-  /* 仪表/圆环入场动画：从 0 走到目标值 */
-  function animArc(node, targetOff) {
-    if (!node) return;
-    var full = parseFloat(node.getAttribute('stroke-dasharray')) || 0;
-    if (!full) return;
-    node.style.transition = 'none';
-    node.style.strokeDashoffset = full;
-    try { void node.getBoundingClientRect(); } catch (e) {}
-    raf(function () {
-      node.style.transition = '';
-      node.style.strokeDashoffset = targetOff;
-    });
-  }
-
+  /* 仪表/圆环入场由 CSS 关键帧 scr-arc 驱动（--full → --off），每次重绘自动重播；
+     持续旋转/流动光点用 SMIL，确保减弱动态效果环境下仍可见。 */
   /* ---------------- 综合达标总览 ---------------- */
   function renderOverviewPanel(d) {
     var box = $('scrOverview');
@@ -175,8 +163,20 @@
       + '<div class="scr-gauge" data-ovk="rate" title="综合达标率 · 点击查看达标明细">'
       + '<svg viewBox="0 0 120 120" aria-hidden="true"><defs>'
       + '<linearGradient id="scGg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset=".55" stop-color="#38bdf8"/><stop offset="1" stop-color="#34d399"/></linearGradient>'
-      + '</defs><circle class="sc-gt" cx="60" cy="60" r="48"/>'
-      + '<circle class="sc-gv" cx="60" cy="60" r="48" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + off.toFixed(1) + '"/></svg>'
+      + '<filter id="scGf" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>'
+      + '</defs>'
+      /* 外圈虚线缓慢旋转 + 内圈反向旋转，仪表“活”起来 */
+      + '<g class="sc-gspin"><circle cx="60" cy="60" r="55" fill="none" stroke="rgba(56,189,248,.42)" stroke-width="1.1" stroke-dasharray="3 8"/>'
+      + '<animateTransform attributeName="transform" type="rotate" from="0 60 60" to="360 60 60" dur="18s" repeatCount="indefinite"/></g>'
+      + '<g class="sc-gspin2"><circle cx="60" cy="60" r="41" fill="none" stroke="rgba(52,211,153,.3)" stroke-width=".9" stroke-dasharray="2 10"/>'
+      + '<animateTransform attributeName="transform" type="rotate" from="360 60 60" to="0 60 60" dur="26s" repeatCount="indefinite"/></g>'
+      + '<circle class="sc-gt" cx="60" cy="60" r="48"/>'
+      + '<circle class="sc-gv" cx="60" cy="60" r="48" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + off.toFixed(1) + '"'
+      + ' style="--full:' + C.toFixed(1) + ';--off:' + off.toFixed(1) + '"/>'
+      /* 环上流光点 */
+      + '<g class="sc-gdot"><circle cx="60" cy="12" r="2.3" fill="#e0f7ff" filter="url(#scGf)"/>'
+      + '<animateTransform attributeName="transform" type="rotate" from="0 60 60" to="360 60 60" dur="6.5s" repeatCount="indefinite"/></g>'
+      + '</svg>'
       + '<div class="sc-gc"><span class="sc-gn">' + d.rate.toFixed(1) + '<small>%</small></span><span class="sc-gl">综合达标率</span></div></div>'
       + '<div class="scr-ovlist">'
       + item(d.ok, '已达标', '#34d399', 'ok')
@@ -184,7 +184,6 @@
       + item(d.miss, '未达标', '#f87171', 'miss')
       + item(d.risk, '维保风险', '#a78bfa', 'risk')
       + '</div></div>';
-    animArc(box.querySelector('.sc-gv'), off);
   }
 
   /* ---------------- 覆盖维度 4 环 ---------------- */
@@ -198,23 +197,24 @@
       { l: '异常巡检率', v: d.issueRate, c: '#a78bfa', t: '本季度巡检记录中结果为「异常」的占比' }
     ];
     var C = 2 * Math.PI * 30;
-    box.innerHTML = items.map(function (r) {
+    box.innerHTML = items.map(function (r, i) {
       var has = r.v !== null && r.v !== undefined;
       var pct = has ? Math.max(0, Math.min(100, r.v)) : 0;
       var off = C * (1 - pct / 100);
+      var dur = (5.5 + i * 1.4).toFixed(1);
+      /* 环绕光点：偶数环顺时针，奇数环逆时针，速度各不相同 */
+      var from = i % 2 ? '360 36 36' : '0 36 36';
+      var to = i % 2 ? '0 36 36' : '360 36 36';
       return '<div class="scr-ring" style="--c:' + r.c + '" title="' + esc(r.t) + '">'
         + '<div class="scr-rw"><svg viewBox="0 0 72 72" aria-hidden="true">'
         + '<circle class="scr-rt" cx="36" cy="36" r="30"/>'
-        + '<circle class="scr-rv" cx="36" cy="36" r="30" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + off.toFixed(1) + '"/>'
+        + '<circle class="scr-rv" cx="36" cy="36" r="30" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + off.toFixed(1) + '"'
+        + ' style="--full:' + C.toFixed(1) + ';--off:' + off.toFixed(1) + '"/>'
+        + '<g class="scr-rgl"><circle cx="36" cy="4.6" r="1.6" fill="' + r.c + '"/>'
+        + '<animateTransform attributeName="transform" type="rotate" from="' + from + '" to="' + to + '" dur="' + dur + 's" repeatCount="indefinite"/></g>'
         + '</svg><div class="scr-rn">' + (has ? Math.round(r.v) + '<small>%</small>' : '—') + '</div></div>'
         + '<div class="scr-rl">' + r.l + '</div></div>';
     }).join('');
-    Array.prototype.forEach.call(box.querySelectorAll('.scr-rv'), function (n, i) {
-      var r = items[i];
-      var has = r.v !== null && r.v !== undefined;
-      var pct = has ? Math.max(0, Math.min(100, r.v)) : 0;
-      animArc(n, C * (1 - pct / 100));
-    });
   }
 
   /* ---------------- 近 12 月趋势 ---------------- */
@@ -253,12 +253,16 @@
     }
     html += '<path class="sc-area" d="' + area + '" fill="url(#scTa)"/>'
       + '<path class="sc-line" d="' + line + '" fill="none" stroke="url(#scTg)" stroke-width="2" filter="url(#scGlow)" stroke-linecap="round"/>'
-      + '<circle r="2.6" fill="#e0f7ff" opacity=".9" filter="url(#scGlow)"><animateMotion dur="4.8s" repeatCount="indefinite" path="' + line + '"/></circle>';
+      + '<circle r="2.6" fill="#e0f7ff" opacity=".9" filter="url(#scGlow)"><animateMotion dur="4.8s" repeatCount="indefinite" path="' + line + '"/></circle>'
+      + '<circle r="1.9" fill="#6ee7b7" opacity=".85"><animateMotion dur="8.2s" repeatCount="indefinite" path="' + line + '"/></circle>';
     pts.forEach(function (p, i) {
       if (i % 2 === 0) {
         html += '<text x="' + p[0].toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle" font-size="8.5" fill="#5f8ab5" font-family="monospace">' + d.months[i].label.replace('月', '') + '</text>';
       }
-      html += '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="1.9" fill="#7dd3fc" opacity=".9"/>';
+      html += '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="1.9" fill="#7dd3fc" opacity=".9">'
+        + '<animate attributeName="r" values="1.9;3.1;1.9" dur="2.6s" begin="' + (i * 0.19).toFixed(2) + 's" repeatCount="indefinite"/>'
+        + '<animate attributeName="opacity" values=".9;.45;.9" dur="2.6s" begin="' + (i * 0.19).toFixed(2) + 's" repeatCount="indefinite"/>'
+        + '</circle>';
       var bw = iw / Math.max(1, vals.length - 1);
       html += '<rect class="sc-mhit" x="' + (p[0] - bw / 2).toFixed(1) + '" y="' + T + '" width="' + bw.toFixed(1) + '" height="' + ih + '">'
         + '<title>' + esc(d.months[i].key) + '：' + vals[i] + ' 条巡检</title></rect>';
@@ -395,10 +399,14 @@
       if (!q) return;
       var st = r.s.status === 'ok' ? 'ok' : (r.s.status === 'part' ? 'part' : 'miss');
       DOT_INFO[c.id] = { name: c.name, st: st, stText: ST[st], last: d.lastOf[c.id] || '', region: B().regionNameOf ? B().regionNameOf(c) : '' };
+      var pdur = st === 'miss' ? '1.2s' : (st === 'part' ? '1.7s' : '2.4s');
       dots += '<g class="sc-pt sc-pt-' + st + '" data-cid="' + esc(c.id) + '" data-name="' + esc(c.name) + '">'
         + '<circle class="sc-hit" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="11"/>'
-        + '<circle class="sc-pulse ' + st + '" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="3.6"/>'
-        + '<circle class="sc-dot ' + st + '" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="3.3" filter="url(#scMglow)"/>'
+        + '<circle class="sc-pulse ' + st + '" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="3.6">'
+        + '<animate attributeName="r" values="3.6;10.5;3.6" dur="' + pdur + '" repeatCount="indefinite"/>'
+        + '<animate attributeName="opacity" values=".85;0;.85" dur="' + pdur + '" repeatCount="indefinite"/></circle>'
+        + '<circle class="sc-dot ' + st + '" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="3.3" filter="url(#scMglow)">'
+        + '<animate attributeName="opacity" values=".68;1;.68" dur="' + pdur + '" repeatCount="indefinite"/></circle>'
         + '</g>';
     });
     svg.innerHTML = html + dots;
