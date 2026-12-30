@@ -138,10 +138,12 @@
       total: total, ok: ok, part: part, miss: miss, risk: risk,
       rate: total ? ok / total * 100 : 0,
       grouped: grouped, groupedOk: groupedOk,
+      covered: Object.keys(coverIds).length, coverIds: coverIds,
       cover: total ? Object.keys(coverIds).length / total * 100 : 0,
+      progSum: progSum, progTarget: progTarget,
       progress: progTarget ? progSum / progTarget * 100 : 0,
       issueRate: qVisits.length ? issueCount / qVisits.length * 100 : 0,
-      issueCount: issueCount, qVisitCount: qVisits.length,
+      issueCount: issueCount, qVisitCount: qVisits.length, qVisits: qVisits,
       provinces: provOrder, provMap: provMap, lastOf: lastOf,
       months: months, rows: rows
     };
@@ -191,10 +193,10 @@
     var box = $('scrRings');
     if (!box) return;
     var items = [
-      { l: '巡检覆盖率', v: d.cover, c: '#22d3ee', t: '本季度已有有效巡检的客户占比' },
-      { l: '分组达标率', v: d.grouped ? d.groupedOk / d.grouped * 100 : null, c: '#34d399', t: '启用分组的客户中，分组已全部完成的占比' },
-      { l: '按期完成率', v: d.progress, c: '#60a5fa', t: '各客户考核窗口内完成次数 / 目标次数 的平均进度' },
-      { l: '异常巡检率', v: d.issueRate, c: '#a78bfa', t: '本季度巡检记录中结果为「异常」的占比' }
+      { k: 'cover', l: '巡检覆盖率', v: d.cover, c: '#22d3ee', t: '本季度已有有效巡检的客户占比' },
+      { k: 'group', l: '分组达标率', v: d.grouped ? d.groupedOk / d.grouped * 100 : null, c: '#34d399', t: '启用分组的客户中，分组已全部完成的占比' },
+      { k: 'progress', l: '按期完成率', v: d.progress, c: '#60a5fa', t: '各客户考核窗口内完成次数 / 目标次数 的平均进度' },
+      { k: 'issue', l: '异常巡检率', v: d.issueRate, c: '#a78bfa', t: '本季度巡检记录中结果为「异常」的占比' }
     ];
     var C = 2 * Math.PI * 30;
     box.innerHTML = items.map(function (r, i) {
@@ -205,7 +207,9 @@
       /* 环绕光点：偶数环顺时针，奇数环逆时针，速度各不相同 */
       var from = i % 2 ? '360 36 36' : '0 36 36';
       var to = i % 2 ? '0 36 36' : '360 36 36';
-      return '<div class="scr-ring" style="--c:' + r.c + '" title="' + esc(r.t) + '">'
+      return '<div class="scr-ring" style="--c:' + r.c + '" role="button" tabindex="0" data-ring="' + r.k + '"'
+        + ' aria-label="' + esc(r.l + '：' + (has ? Math.round(r.v) + '%' : '暂无数据') + '，点击查看分析') + '"'
+        + ' title="' + esc(r.t) + '（点击查看分析）">'
         + '<div class="scr-rw"><svg viewBox="0 0 72 72" aria-hidden="true">'
         + '<circle class="scr-rt" cx="36" cy="36" r="30"/>'
         + '<circle class="scr-rv" cx="36" cy="36" r="30" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + off.toFixed(1) + '"'
@@ -213,8 +217,235 @@
         + '<g class="scr-rgl"><circle cx="36" cy="4.6" r="1.6" fill="' + r.c + '"/>'
         + '<animateTransform attributeName="transform" type="rotate" from="' + from + '" to="' + to + '" dur="' + dur + 's" repeatCount="indefinite"/></g>'
         + '</svg><div class="scr-rn">' + (has ? Math.round(r.v) + '<small>%</small>' : '—') + '</div></div>'
-        + '<div class="scr-rl">' + r.l + '</div></div>';
+        + '<div class="scr-rl">' + r.l + '</div><span class="scr-rh">点击查看分析</span></div>';
     }).join('');
+  }
+
+  /* ---------------- 4 环指标分析：点击圆环弹出分析结果 ---------------- */
+  var RING_META = {
+    cover: { l: '巡检覆盖率', en: 'COVERAGE', c: '#22d3ee',
+      formula: '本季度已有有效巡检记录的客户数 ÷ 客户总数（结果「其他」不计入有效巡检）' },
+    group: { l: '分组达标率', en: 'GROUP COMPLETION', c: '#34d399',
+      formula: '启用分组考核且全部分组已完成的客户数 ÷ 启用分组考核的客户数' },
+    progress: { l: '按期完成率', en: 'ON-TIME PROGRESS', c: '#60a5fa',
+      formula: 'Σ min(已完成次数, 目标次数) ÷ Σ 目标次数（按各客户考核窗口汇总）' },
+    issue: { l: '异常巡检率', en: 'ISSUE RATE', c: '#a78bfa',
+      formula: '本季度巡检结果为「异常」的记录数 ÷ 本季度有效巡检记录总数' }
+  };
+  function pct1(x) { return (Math.round(x * 10) / 10).toFixed(1); }
+  function regionOf(c) {
+    try { return B().regionNameOf ? (B().regionNameOf(c) || '') : ''; } catch (e) { return ''; }
+  }
+  function periodText(d) { return d.snap && d.snap.quarterLabel ? d.snap.quarterLabel : (d.qk || '—'); }
+
+  function analyzeRing(key, d) {
+    var rows = d.rows || [], out = { meta: RING_META[key], value: null, pct: null, stats: [], conclusion: '', advice: '', listTitle: '明细', list: [], listTotal: 0, empty: '暂无明细' };
+    var rateOf = function (n, t) { return t ? n / t * 100 : 0; };
+
+    if (key === 'cover') {
+      var unc = rows.filter(function (r) { return !d.coverIds[r.c.id]; });
+      var cov = d.total - unc.length;
+      unc.sort(function (a, b) { return regionOf(a.c).localeCompare(regionOf(b.c), 'zh-CN') || a.c.name.localeCompare(b.c.name, 'zh-CN'); });
+      var top3 = unc.slice(0, 3).map(function (r) { return r.c.name; }).join('、');
+      out.value = d.total ? cov / d.total * 100 : null;
+      out.pct = out.value;
+      out.stats = [
+        { l: '已覆盖客户', v: cov, u: '家' },
+        { l: '客户总数', v: d.total, u: '家' },
+        { l: '未覆盖客户', v: unc.length, u: '家' }
+      ];
+      if (!d.total) {
+        out.conclusion = '当前数据范围内暂无客户数据，暂无法评估巡检覆盖率。';
+        out.advice = '请先确认账号数据范围或客户台账是否已同步。';
+      } else if (!unc.length) {
+        out.conclusion = '本季度 ' + d.total + ' 家客户均已产生有效巡检记录，覆盖率达到 100%，巡检触达无盲区。';
+        out.advice = '保持当前巡检节奏，重点关注临近考核窗口客户的续检与复检安排。';
+      } else {
+        out.conclusion = '本季度 ' + d.total + ' 家客户中已有 ' + cov + ' 家产生有效巡检，覆盖率 ' + pct1(out.value) + '%；尚有 ' + unc.length
+          + ' 家未覆盖（占 ' + pct1(rateOf(unc.length, d.total)) + '%）' + (top3 ? '，包括 ' + top3 + (unc.length > 3 ? ' 等' : '') : '') + '。';
+        out.advice = '按区域拆分未覆盖客户清单，优先在本月内安排首次巡检，并同步排期后续复检。';
+      }
+      out.listTitle = '未覆盖客户'; out.listTotal = unc.length;
+      out.empty = '全部客户均已产生有效巡检';
+      out.list = unc.map(function (r) {
+        var last = d.lastOf[r.c.id];
+        return { cid: r.c.id, name: r.c.name, meta: [regionOf(r.c), r.prov, last ? '最近巡检 ' + mmdd(last) : '暂无巡检记录'].filter(Boolean).join(' · '), tag: '未巡检', tagCls: 'miss' };
+      });
+      return out;
+    }
+
+    if (key === 'group') {
+      var gr = rows.filter(function (r) { return r.s && r.s.units; });
+      var bad = gr.filter(function (r) { return r.s.units.done < r.s.units.total; })
+        .sort(function (a, b) { return (b.s.units.total - b.s.units.done) - (a.s.units.total - a.s.units.done) || a.c.name.localeCompare(b.c.name, 'zh-CN'); });
+      var doneOk = gr.length - bad.length, gapGroups = 0;
+      bad.forEach(function (r) { gapGroups += r.s.units.total - r.s.units.done; });
+      out.value = gr.length ? doneOk / gr.length * 100 : null;
+      out.pct = out.value;
+      out.stats = [
+        { l: '启用分组客户', v: gr.length, u: '家' },
+        { l: '分组全部完成', v: doneOk, u: '家' },
+        { l: '分组未完成', v: bad.length, u: '家' }
+      ];
+      if (!gr.length) {
+        out.conclusion = '当前季度没有客户启用分组考核，分组达标率暂无可比口径数据。';
+        out.advice = '如需按分组考核，请在客户台账中维护分组计划与目标。';
+      } else if (!bad.length) {
+        out.conclusion = '启用分组考核的 ' + gr.length + ' 家客户各分组均已完成，分组达标率 100%，分组计划执行到位。';
+        out.advice = '保持分组巡检计划的执行与登记，关注新增启用分组客户的首次完成。';
+      } else {
+        out.conclusion = '启用分组考核的 ' + gr.length + ' 家客户中，' + doneOk + ' 家全部分组已完成；其余 ' + bad.length
+          + ' 家仍有分组未完成，合计缺口 ' + gapGroups + ' 组，其中「' + bad[0].c.name + '」缺 ' + (bad[0].s.units.total - bad[0].s.units.done) + ' 组。';
+        out.advice = '按缺口组数倒序跟进未完成客户，核对剩余分组可安排的巡检档期。';
+      }
+      out.listTitle = '分组未完成客户'; out.listTotal = bad.length;
+      out.empty = '启用分组考核的客户已全部分组完成';
+      out.list = bad.map(function (r) {
+        var u = r.s.units, gap = u.total - u.done;
+        return { cid: r.c.id, name: r.c.name, meta: [regionOf(r.c), '完成 ' + u.done + '/' + u.total + ' 组'].filter(Boolean).join(' · '), tag: '缺 ' + gap + ' 组', tagCls: 'warn' };
+      });
+      return out;
+    }
+
+    if (key === 'progress') {
+      var shortList = rows.map(function (r) {
+        var tgt = r.s.target || 1, win = Math.min(r.s.winCount || 0, tgt);
+        return { r: r, win: win, tgt: tgt, gap: tgt - win };
+      }).filter(function (x) { return x.gap > 0; })
+        .sort(function (a, b) { return b.gap - a.gap || (b.gap / b.tgt) - (a.gap / a.tgt) || a.r.c.name.localeCompare(b.r.c.name, 'zh-CN'); });
+      var tgtAll = d.progTarget || 0, sumAll = d.progSum || 0, gapAll = Math.max(0, tgtAll - sumAll);
+      out.value = tgtAll ? sumAll / tgtAll * 100 : null;
+      out.pct = out.value;
+      out.stats = [
+        { l: '应完成次数', v: tgtAll, u: '次' },
+        { l: '已完成次数', v: sumAll, u: '次' },
+        { l: '进度缺口', v: gapAll, u: '次' }
+      ];
+      if (!tgtAll) {
+        out.conclusion = '当前季度暂无考核窗口目标数据，按期完成率暂无法计算。';
+        out.advice = '请检查客户考核周期与目标次数配置。';
+      } else if (!shortList.length) {
+        out.conclusion = '各客户考核窗口累计应完成 ' + tgtAll + ' 次，实际完成 ' + sumAll + ' 次，整体按期完成率 100%，全部客户均达成目标次数。';
+        out.advice = '保持当前巡检排期，提前规划下一考核周期的巡检节奏。';
+      } else {
+        out.conclusion = '各客户考核窗口累计应完成 ' + tgtAll + ' 次，实际完成 ' + sumAll + ' 次，整体按期完成率 ' + pct1(out.value) + '%；仍有 '
+          + shortList.length + ' 家客户存在进度缺口（合计 ' + gapAll + ' 次），缺口最大的是「' + shortList[0].r.c.name + '」（' + shortList[0].win + '/' + shortList[0].tgt + ' 次）。';
+        out.advice = '优先跟进缺口最大的客户，确认剩余考核窗口内可安排的巡检档期并尽快登记。';
+      }
+      out.listTitle = '进度缺口客户'; out.listTotal = shortList.length;
+      out.empty = '所有客户均已完成考核目标次数';
+      out.list = shortList.map(function (x) {
+        return { cid: x.r.c.id, name: x.r.c.name, meta: [regionOf(x.r.c), '完成 ' + x.win + '/' + x.tgt + ' 次'].filter(Boolean).join(' · '), tag: '缺 ' + x.gap + ' 次', tagCls: 'warn' };
+      });
+      return out;
+    }
+
+    if (key === 'issue') {
+      var qv = (d.qVisits || []).slice();
+      var issues = qv.filter(function (v) { return v.result === 'issue'; })
+        .sort(function (a, b) { return a.date < b.date ? 1 : (a.date > b.date ? -1 : 0); });
+      var nameOf = {}; rows.forEach(function (r) { nameOf[r.c.id] = r.c.name; });
+      var hit = {}, hitN = 0;
+      issues.forEach(function (v) { if (v.customerId && !hit[v.customerId]) { hit[v.customerId] = 1; hitN++; } });
+      out.value = qv.length ? issues.length / qv.length * 100 : null;
+      out.pct = out.value;
+      out.stats = [
+        { l: '有效巡检记录', v: qv.length, u: '条' },
+        { l: '异常记录', v: issues.length, u: '条' },
+        { l: '涉及客户', v: hitN, u: '家' }
+      ];
+      if (!qv.length) {
+        out.conclusion = '本季度暂无有效巡检记录，异常巡检率暂无法评估。';
+        out.advice = '请先完成本季度客户巡检并登记结果，再关注异常记录变化。';
+      } else if (!issues.length) {
+        out.conclusion = '本季度 ' + qv.length + ' 条有效巡检记录中未发现异常结果，异常巡检率 0%，巡检质量整体稳定。';
+        out.advice = '保持巡检质量，对历史异常客户的复检结果持续跟踪。';
+      } else {
+        out.conclusion = '本季度 ' + qv.length + ' 条有效巡检记录中发现异常 ' + issues.length + ' 条，异常巡检率 ' + pct1(out.value) + '%，涉及 ' + hitN + ' 家客户。';
+        out.advice = '对异常记录逐条复核，明确整改责任与复检时间，必要时升级为专项整改。';
+      }
+      out.listTitle = '异常巡检记录'; out.listTotal = issues.length;
+      out.empty = '本季度未发现异常巡检记录';
+      out.list = issues.map(function (v) {
+        var nm = nameOf[v.customerId] || '（已删除客户）';
+        var row = rows.filter(function (r) { return r.c.id === v.customerId; })[0];
+        return { cid: v.customerId, name: nm, meta: [String(v.date || '').slice(0, 10), v.by ? '巡检人 ' + v.by : '', row ? regionOf(row.c) : ''].filter(Boolean).join(' · '), tag: '异常', tagCls: 'miss' };
+      });
+      return out;
+    }
+    return out;
+  }
+
+  function ringRowHtml(x) {
+    var main = '<span class="scr-mr-main"><b>' + esc(x.name) + '</b>' + (x.meta ? '<i>' + esc(x.meta) + '</i>' : '') + '</span>';
+    var tag = x.tag ? '<span class="scr-mrtag ' + (x.tagCls || 'info') + '">' + esc(x.tag) + '</span>' : '';
+    if (x.cid) {
+      return '<button type="button" class="scr-mrow" data-ringcid="' + esc(x.cid) + '" title="查看 ' + esc(x.name) + ' 详情">' + main + tag + '</button>';
+    }
+    return '<div class="scr-mrow">' + main + tag + '</div>';
+  }
+
+  var RING_TRIGGER = null;
+  function ensureRingModal() {
+    var m = $('scrRingModal');
+    if (m) return m;
+    var host = $('overviewView');
+    if (!host) return null;
+    m = document.createElement('div');
+    m.id = 'scrRingModal';
+    m.className = 'scr-modal';
+    m.setAttribute('role', 'dialog');
+    m.setAttribute('aria-modal', 'true');
+    m.setAttribute('aria-labelledby', 'scrRmTitle');
+    m.innerHTML = '<div class="scr-mbox" role="document">'
+      + '<div class="scr-mhd"><span class="scr-mbar"></span>'
+      + '<div class="scr-mt"><h3 id="scrRmTitle"></h3><em id="scrRmEn"></em></div>'
+      + '<span class="scr-mtag">指标分析</span>'
+      + '<button type="button" class="scr-mx" id="scrRmClose" aria-label="关闭分析弹窗">✕</button></div>'
+      + '<div class="scr-mbody" id="scrRmBody"></div></div>';
+    host.appendChild(m);
+    return m;
+  }
+  function closeRing() {
+    var m = $('scrRingModal');
+    if (!m || !m.classList.contains('on')) return;
+    m.classList.remove('on');
+    if (RING_TRIGGER && RING_TRIGGER.focus) { try { RING_TRIGGER.focus({ preventScroll: true }); } catch (e) { try { RING_TRIGGER.focus(); } catch (e2) {} } }
+    RING_TRIGGER = null;
+  }
+  function openRing(key, trigger) {
+    if (!RING_META[key]) return;
+    RING_TRIGGER = trigger || null;
+    var m = ensureRingModal();
+    if (!m) return;
+    var d = collect();
+    var a = analyzeRing(key, d), meta = a.meta;
+    var bar = m.querySelector('.scr-mbar');
+    if (bar) { bar.style.background = meta.c; bar.style.boxShadow = '0 0 10px ' + meta.c; }
+    m.style.setProperty('--c', meta.c);
+    var title = $('scrRmTitle'), en = $('scrRmEn');
+    if (title) title.textContent = meta.l;
+    if (en) en.textContent = meta.en;
+    var hasVal = a.value !== null && a.value !== undefined;
+    var valHtml = hasVal ? pct1(a.value) + '<small>%</small>' : '—';
+    var html = '<div class="scr-mhero"><div class="scr-mval">' + valHtml + '</div>'
+      + '<div class="scr-mhl"><b>指标口径</b><span>' + esc(meta.formula) + '</span></div></div>';
+    if (hasVal) html += '<div class="scr-mbar2"><i style="width:' + Math.max(0, Math.min(100, a.pct)).toFixed(1) + '%"></i></div>';
+    html += '<div class="scr-mstats">' + a.stats.map(function (s) {
+      return '<div class="scr-mstat"><span>' + esc(s.l) + '</span><b>' + esc(String(s.v)) + (s.u ? '<small>' + esc(s.u) + '</small>' : '') + '</b></div>';
+    }).join('') + '</div>';
+    html += '<div class="scr-mnote"><b>分析结论</b><p>' + esc(a.conclusion) + '</p>'
+      + (a.advice ? '<p class="adv"><span>行动建议</span>' + esc(a.advice) + '</p>' : '') + '</div>';
+    html += '<div class="scr-mlh"><b>' + esc(a.listTitle) + '</b><span>' + (a.listTotal || 0) + ' 项</span></div>';
+    html += a.list.length
+      ? '<div class="scr-mlist">' + a.list.slice(0, 50).map(ringRowHtml).join('') + '</div>'
+      : '<div class="scr-mempty">' + esc(a.empty || '暂无明细') + '</div>';
+    html += '<div class="scr-mfoot"><span>统计周期：' + esc(periodText(d)) + '</span><span>数据更新：' + esc(hm()) + '</span></div>';
+    var body = $('scrRmBody');
+    if (body) { body.innerHTML = html; body.scrollTop = 0; }
+    m.classList.add('on');
+    var close = $('scrRmClose');
+    if (close) { try { close.focus({ preventScroll: true }); } catch (e) { try { close.focus(); } catch (e2) {} } }
   }
 
   /* ---------------- 近 12 月趋势 ---------------- */
@@ -687,6 +918,41 @@
       });
     }
 
+    /* 4 环：点击/回车弹出指标分析结果 */
+    var rings = $('scrRings');
+    if (rings) {
+      rings.addEventListener('click', function (e) {
+        var t = e.target && e.target.closest ? e.target.closest('[data-ring]') : null;
+        if (t) openRing(t.getAttribute('data-ring'), t);
+      });
+      rings.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+        var t = e.target && e.target.closest ? e.target.closest('[data-ring]') : null;
+        if (!t) return;
+        e.preventDefault();
+        openRing(t.getAttribute('data-ring'), t);
+      });
+    }
+    var rm = ensureRingModal();
+    if (rm) {
+      rm.addEventListener('click', function (e) {
+        if (e.target === rm) { closeRing(); return; }
+        var t = e.target;
+        if (t && t.closest && t.closest('#scrRmClose')) { closeRing(); return; }
+        var row = t && t.closest ? t.closest('[data-ringcid]') : null;
+        if (row) {
+          var cid = row.getAttribute('data-ringcid');
+          closeRing();
+          openCustomer(cid);
+        }
+      });
+    }
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape' && e.key !== 'Esc') return;
+      var m = $('scrRingModal');
+      if (m && m.classList.contains('on')) { e.preventDefault(); closeRing(); }
+    });
+
     var svg = $('scrMap');
     if (svg) {
       svg.addEventListener('mousemove', function (ev) {
@@ -776,7 +1042,7 @@
       });
     }
     var back = $('btnOverviewBack');
-    if (back) back.addEventListener('click', fsExit);
+    if (back) back.addEventListener('click', function () { closeRing(); fsExit(); });
 
     /* 时钟 */
     var clk = $('scrClock');
