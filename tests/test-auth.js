@@ -849,7 +849,7 @@ const usersOf = w => JSON.parse(w.localStorage.getItem('inspection_board_users_v
     const aaRow = rowsNow().filter(r => userOfRow(r) === 'aa')[0];
     check('「区域展示名称」列展示该字段', !!aaRow && nameCellOf(aaRow).textContent.trim() === '白一',
       aaRow && nameCellOf(aaRow) && nameCellOf(aaRow).textContent);
-    check('头像取用户名首字母', !!aaRow && aaRow.querySelector('.uavatar').textContent === 'a',
+    check('头像取用户名首字母（大写）', !!aaRow && aaRow.querySelector('.uavatar').textContent === 'A',
       aaRow && aaRow.querySelector('.uavatar').textContent);
 
     /* 列排序：默认区域展示名称升序，点表头切换升降序 */

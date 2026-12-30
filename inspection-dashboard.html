@@ -8026,7 +8026,30 @@
 
   /* ---------- 账号 UI ---------- */
   function roleText(u) { return u.role === 'admin' ? '超级管理员' : '普通用户'; }
-  function initialOf(name) { return String(name || '?').trim().slice(0, 1) || '?'; }
+  /* 头像首字：ASCII 字母直接转大写；汉字按中文拼音排序取首字母（A–Z），与常见通讯录头像一致 */
+  var PY_FIRST = (function () {
+    var bounds = '阿八嚓哒妸发旮哈丌咔垃妈拿噢趴七然撒他屲夕丫匝';
+    var letters = 'ABCDEFGHJKLMNOPQRSTWXYZ';
+    var coll = null;
+    try { coll = new Intl.Collator('zh-Hans-CN'); } catch (e) {}
+    return function (ch) {
+      if (!coll) return ch;
+      var lo = 0, hi = bounds.length - 1, ans = -1;
+      while (lo <= hi) {
+        var mid = (lo + hi) >> 1;
+        if (coll.compare(ch, bounds.charAt(mid)) >= 0) { ans = mid; lo = mid + 1; } else { hi = mid - 1; }
+      }
+      return ans >= 0 ? letters.charAt(ans) : ch;
+    };
+  })();
+  /* 常见多音姓氏按姓氏读音取首字母，避免排序器取到默认读音 */
+  var PY_SURNAME = { '曾':'Z', '单':'S', '解':'X', '仇':'Q', '查':'Z', '尉':'Y', '区':'O', '朴':'P', '翟':'Z', '乐':'Y', '种':'C', '覃':'Q', '盖':'G' };
+  function initialOf(name) {
+    var s = String(name || '?').trim();
+    var ch = s.slice(0, 1) || '?';
+    if (/^[\u4e00-\u9fa5]$/.test(ch)) return PY_SURNAME[ch] || PY_FIRST(ch);
+    return ch.toUpperCase();
+  }
 
   function renderUserChip() {
     var u = AUTH.user; if (!u) return;
