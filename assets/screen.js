@@ -1,9 +1,11 @@
 /* ============================================================================
-   总览大屏 · 客户巡检运营中心（2026-12-30）
+   总览大屏 · 客户巡检运营中心（2026-12-30，18:40 体验优化）
    数据全部来自 window.__aiBridge.snapshot() + statusOf / warrantyBadgeOf，
    与总览下钻、看板同一份内存快照，不新增接口；定时/增删改后由主页面
    renderOverview() 调 window.__screen.render() 重绘。
-   主页面有 600KB 体积守卫，故独立成文件；未加载时主页面原总览逻辑仍可工作。
+   本次：按账号责任区域裁剪地图；点位按已巡检/未巡检分色闪烁且可点击；
+   最近巡检横向自动滚动并显示完整项目名；重点关注/业务提醒可滚动；
+   图表入场动画与悬浮反馈；面板/卡片实底无漏光。
    ========================================================================== */
 (function () {
   'use strict';
@@ -15,6 +17,10 @@
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
+  };
+  var raf = function (fn) {
+    var f = window.requestAnimationFrame || function (cb) { return setTimeout(cb, 16); };
+    return f.call(window, fn);
   };
 
   /* ---------------- 基础工具 ---------------- */
@@ -36,9 +42,10 @@
   function normProv(raw) {
     var s = String(raw || '').trim();
     if (!s) return '';
-    if (!PROV_NAMES) {
+    var list = window.__PROVINCES_RAW || [];
+    if (!list.length) return s;
+    if (!PROV_NAMES || PROV_NAMES.length !== list.length) {
       PROV_NAMES = [];
-      var list = window.__PROVINCES_RAW || [];
       for (var i = 0; i < list.length; i++) PROV_NAMES.push(list[i].name);
     }
     if (!PROV_NAMES.length) return s;
@@ -58,11 +65,14 @@
     var customers = snap.customers || [], visits = snap.visits || [], regions = snap.regions || [];
     var total = customers.length, ok = 0, part = 0, miss = 0, risk = 0;
     var grouped = 0, groupedOk = 0, progSum = 0, progTarget = 0;
-    var issueCount = 0, coverIds = {};
+    var issueCount = 0, coverIds = {}, lastOf = {};
 
     var qVisits = [];
     for (var i = 0; i < visits.length; i++) {
       var v = visits[i];
+      if (counted(v) && v.customerId) {
+        if (!lastOf[v.customerId] || v.date > lastOf[v.customerId]) lastOf[v.customerId] = v.date;
+      }
       if (inQ(v, p) && counted(v)) {
         qVisits.push(v);
         if (v.customerId) coverIds[v.customerId] = 1;
@@ -84,6 +94,12 @@
       progSum += Math.min(s.winCount || 0, tgt);
       progTarget += tgt;
       var pn = normProv(c.province);
+      if (!pn) {
+        /* 客户未填省份：尝试按所属区域的省份兜底（仅用于地图着色/裁剪） */
+        var rr = null;
+        for (var ri = 0; ri < regions.length; ri++) if (regions[ri] && regions[ri].id === c.regionId) { rr = regions[ri]; break; }
+        if (rr && rr.provinces && rr.provinces.length === 1) pn = normProv(rr.provinces[0]);
+      }
       if (pn) {
         var g = provMap[pn];
         if (!g) { g = provMap[pn] = { name: pn, total: 0, ok: 0, visits: 0, rate: 0 }; provOrder.push(g); }
@@ -108,7 +124,7 @@
       var d = new Date(now.getFullYear(), now.getMonth() - m, 1);
       var key = d.getFullYear() + '-' + pad(d.getMonth() + 1);
       idx[key] = months.length;
-      months.push({ key: key, label: (d.getMonth() + 1) + '月', v: 0 });
+      months.push({ key: key, label: (d.getMonth() + 1) + '月', v: 0, ym: key });
     }
     for (var vi = 0; vi < visits.length; vi++) {
       var vx = visits[vi];
@@ -126,9 +142,23 @@
       progress: progTarget ? progSum / progTarget * 100 : 0,
       issueRate: qVisits.length ? issueCount / qVisits.length * 100 : 0,
       issueCount: issueCount, qVisitCount: qVisits.length,
-      provinces: provOrder, provMap: provMap,
+      provinces: provOrder, provMap: provMap, lastOf: lastOf,
       months: months, rows: rows
     };
+  }
+
+  /* 仪表/圆环入场动画：从 0 走到目标值 */
+  function animArc(node, targetOff) {
+    if (!node) return;
+    var full = parseFloat(node.getAttribute('stroke-dasharray')) || 0;
+    if (!full) return;
+    node.style.transition = 'none';
+    node.style.strokeDashoffset = full;
+    try { void node.getBoundingClientRect(); } catch (e) {}
+    raf(function () {
+      node.style.transition = '';
+      node.style.strokeDashoffset = targetOff;
+    });
   }
 
   /* ---------------- 综合达标总览 ---------------- */
@@ -154,6 +184,7 @@
       + item(d.miss, '未达标', '#f87171', 'miss')
       + item(d.risk, '维保风险', '#a78bfa', 'risk')
       + '</div></div>';
+    animArc(box.querySelector('.sc-gv'), off);
   }
 
   /* ---------------- 覆盖维度 4 环 ---------------- */
@@ -178,6 +209,12 @@
         + '</svg><div class="scr-rn">' + (has ? Math.round(r.v) + '<small>%</small>' : '—') + '</div></div>'
         + '<div class="scr-rl">' + r.l + '</div></div>';
     }).join('');
+    Array.prototype.forEach.call(box.querySelectorAll('.scr-rv'), function (n, i) {
+      var r = items[i];
+      var has = r.v !== null && r.v !== undefined;
+      var pct = has ? Math.max(0, Math.min(100, r.v)) : 0;
+      animArc(n, C * (1 - pct / 100));
+    });
   }
 
   /* ---------------- 近 12 月趋势 ---------------- */
@@ -214,12 +251,17 @@
       html += '<line x1="' + L + '" y1="' + y.toFixed(1) + '" x2="' + (W - R) + '" y2="' + y.toFixed(1) + '" stroke="rgba(56,189,248,.12)" stroke-dasharray="3 4"/>'
         + '<text x="' + (L - 5) + '" y="' + (y + 3).toFixed(1) + '" text-anchor="end" font-size="8.5" fill="#4f7199" font-family="monospace">' + val + '</text>';
     }
-    html += '<path d="' + area + '" fill="url(#scTa)"/>'
-      + '<path d="' + line + '" fill="none" stroke="url(#scTg)" stroke-width="2" filter="url(#scGlow)" stroke-linecap="round"/>';
+    html += '<path class="sc-area" d="' + area + '" fill="url(#scTa)"/>'
+      + '<path class="sc-line" d="' + line + '" fill="none" stroke="url(#scTg)" stroke-width="2" filter="url(#scGlow)" stroke-linecap="round"/>'
+      + '<circle r="2.6" fill="#e0f7ff" opacity=".9" filter="url(#scGlow)"><animateMotion dur="4.8s" repeatCount="indefinite" path="' + line + '"/></circle>';
     pts.forEach(function (p, i) {
       if (i % 2 === 0) {
         html += '<text x="' + p[0].toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle" font-size="8.5" fill="#5f8ab5" font-family="monospace">' + d.months[i].label.replace('月', '') + '</text>';
       }
+      html += '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="1.9" fill="#7dd3fc" opacity=".9"/>';
+      var bw = iw / Math.max(1, vals.length - 1);
+      html += '<rect class="sc-mhit" x="' + (p[0] - bw / 2).toFixed(1) + '" y="' + T + '" width="' + bw.toFixed(1) + '" height="' + ih + '">'
+        + '<title>' + esc(d.months[i].key) + '：' + vals[i] + ' 条巡检</title></rect>';
     });
     var last = pts[pts.length - 1];
     html += '<circle cx="' + last[0].toFixed(1) + '" cy="' + last[1].toFixed(1) + '" r="6" fill="none" stroke="#34d399" stroke-width="1.1" opacity=".7"><animate attributeName="r" values="3;9;3" dur="2s" repeatCount="indefinite"/><animate attributeName="opacity" values=".9;0;.9" dur="2s" repeatCount="indefinite"/></circle>'
@@ -231,9 +273,27 @@
   /* ---------------- 地图 ---------------- */
   var MAP = null;
   var PROV_LOADING = false;
+  var DOT_INFO = {};
 
-  function buildMap(raw) {
-    var W = 900, H = 560, PAD = 20, COSF = Math.cos(35 * Math.PI / 180);
+  /* 账号责任区域：非超管只展示自己区域配置里负责的省份；未配置时退回有客户的省份 */
+  function allowedProvinces(d) {
+    var u = B().user ? B().user() : null;
+    if (u && u.role === 'admin') return null;
+    var set = {}, n = 0;
+    (d.regions || []).forEach(function (r) {
+      (r && r.provinces || []).forEach(function (p) {
+        var nm = normProv(p);
+        if (nm && !set[nm]) { set[nm] = 1; n++; }
+      });
+    });
+    if (!n) {
+      (d.provinces || []).forEach(function (g) { if (g.name && !set[g.name]) { set[g.name] = 1; n++; } });
+    }
+    return n ? set : null;
+  }
+
+  function buildMap(raw, key) {
+    var W = 900, H = 560, PAD = 24, COSF = Math.cos(35 * Math.PI / 180);
     var minLng = 999, maxLng = -999, minLat = 999, maxLat = -999;
     function decodePolys(s) {
       if (!s) return [];
@@ -268,24 +328,34 @@
     var k = Math.min((W - 2 * PAD) / xr, (H - 2 * PAD) / yr);
     var ox = (W - xr * k) / 2, oy = (H - yr * k) / 2;
     return {
-      W: W, H: H, raw: raw,
+      key: key || '*', W: W, H: H, raw: raw,
       proj: function (lng, lat) { return [ox + (lng - minLng) * COSF * k, oy + (maxLat - lat) * k]; }
     };
   }
   function statusCls(rate) { return rate >= 88 ? 'top' : rate >= 80 ? 'good' : rate >= 70 ? 'mid' : 'low'; }
 
+  function ensureMap(d) {
+    var raw = window.__PROVINCES_RAW || [];
+    if (!raw.length) return null;
+    var allowed = allowedProvinces(d);
+    var key = allowed ? Object.keys(allowed).sort().join('|') : '*';
+    if (MAP && MAP.key === key) return MAP;
+    var list = allowed ? raw.filter(function (p) { return allowed[p.name]; }) : raw.slice();
+    if (!list.length) { list = raw.slice(); key = '*'; allowed = null; }
+    MAP = buildMap(list, key);
+    return MAP;
+  }
+
   function renderMap(d) {
     var svg = $('scrMap');
     if (!svg) return;
-    if (!MAP) {
-      var raw = window.__PROVINCES_RAW || [];
-      if (raw.length) MAP = buildMap(raw);
-    }
-    if (!MAP) {
+    var map = ensureMap(d);
+    if (!map) {
       svg.innerHTML = '<text class="sc-no" x="450" y="280" text-anchor="middle">省界数据加载中…</text>';
       ensureProv();
       return;
     }
+    var allowed = allowedProvinces(d);
     var html = '<defs>'
       + '<linearGradient id="scGTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d9488"/><stop offset="1" stop-color="#34d399"/></linearGradient>'
       + '<linearGradient id="scGGood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d4ed8"/><stop offset="1" stop-color="#22d3ee"/></linearGradient>'
@@ -294,12 +364,12 @@
       + '<filter id="scMglow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>'
       + '</defs><g class="sc-provs">';
 
-    MAP.raw.forEach(function (p) {
+    map.raw.forEach(function (p) {
       var dd = '';
       p._rings.forEach(function (poly) {
         poly.forEach(function (ring) {
           ring.forEach(function (pt, i) {
-            var q = MAP.proj(pt[0], pt[1]);
+            var q = map.proj(pt[0], pt[1]);
             dd += (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1);
           });
           dd += 'Z';
@@ -311,22 +381,27 @@
     });
     html += '</g>';
 
-    /* 客户点位：优先真实经纬度（lng/lat），否则回退省份中心 */
+    /* 客户点位：优先真实经纬度（lng/lat），否则回退省份中心；按巡检状态分色闪烁，可点击 */
     var dots = '';
+    DOT_INFO = {};
     var centerOf = {};
-    MAP.raw.forEach(function (p) { if (p.center) centerOf[p.name] = p.center; });
+    map.raw.forEach(function (p) { if (p.center) centerOf[p.name] = p.center; });
+    var ST = { ok: '已巡检', part: '部分完成', miss: '未巡检' };
     d.rows.forEach(function (r) {
       var c = r.c, q = null;
-      if (typeof c.lng === 'number' && typeof c.lat === 'number' && c.lng && c.lat) q = MAP.proj(c.lng, c.lat);
-      else if (r.prov && centerOf[r.prov]) q = MAP.proj(centerOf[r.prov][0], centerOf[r.prov][1]);
+      if (allowed && r.prov && !allowed[r.prov]) return;
+      if (typeof c.lng === 'number' && typeof c.lat === 'number' && c.lng && c.lat) q = map.proj(c.lng, c.lat);
+      else if (r.prov && centerOf[r.prov]) q = map.proj(centerOf[r.prov][0], centerOf[r.prov][1]);
       if (!q) return;
       var st = r.s.status === 'ok' ? 'ok' : (r.s.status === 'part' ? 'part' : 'miss');
-      dots += '<circle class="sc-pulse ' + st + '" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="3.4"/>'
-        + '<circle class="sc-dot ' + st + '" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="3.2" filter="url(#scMglow)"/>';
+      DOT_INFO[c.id] = { name: c.name, st: st, stText: ST[st], last: d.lastOf[c.id] || '', region: B().regionNameOf ? B().regionNameOf(c) : '' };
+      dots += '<g class="sc-pt sc-pt-' + st + '" data-cid="' + esc(c.id) + '" data-name="' + esc(c.name) + '">'
+        + '<circle class="sc-hit" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="11"/>'
+        + '<circle class="sc-pulse ' + st + '" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="3.6"/>'
+        + '<circle class="sc-dot ' + st + '" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="3.3" filter="url(#scMglow)"/>'
+        + '</g>';
     });
     svg.innerHTML = html + dots;
-    /* 点位在省份路径之后：设 pointer-events:none 避免挡住悬停 */
-    Array.prototype.forEach.call(svg.querySelectorAll('.sc-dot,.sc-pulse'), function (n) { n.style.pointerEvents = 'none'; });
 
     /* 角标 / 图例下方信息 */
     var chips = $('scrChips');
@@ -390,19 +465,88 @@
     B().openModal('maskOvDrill');
   }
 
-  /* ---------------- 业务提醒（规则派生，非实时告警） ---------------- */
+  /* 打开客户详情：先关总览层（与「重点关注」一致），避免遮挡 */
+  function openCustomer(cid) {
+    if (!cid || !B().openDetail) return;
+    var bk = $('btnOverviewBack');
+    if (bk) { try { bk.click(); } catch (e) {} }
+    B().openDetail(cid);
+  }
+
+  /* ---------------- 重点关注（全部未达标客户，可滚动） ---------------- */
+  function renderTodoList(d) {
+    var box = $('ovTodo');
+    if (!box) return;
+    var list = d.rows.filter(function (r) { return r.s.status !== 'ok'; })
+      .sort(function (a, b) {
+        if (a.s.status !== b.s.status) return a.s.status === 'miss' ? -1 : 1;
+        return a.c.name.localeCompare(b.c.name, 'zh-CN');
+      });
+    if (!list.length) {
+      box.innerHTML = '<div class="ov-empty">本季度所有客户均已达标</div>';
+      return;
+    }
+    box.innerHTML = list.slice(0, 80).map(function (x) {
+      var miss = x.s.status === 'miss';
+      var u = x.s.units ? (' ' + x.s.units.done + '/' + x.s.units.total + ' 组') : '';
+      return '<button type="button" class="ov-todo-item" data-cid="' + esc(x.c.id) + '" title="' + esc(x.c.name) + '">'
+        + '<span class="ov-t-dot" style="background:' + (miss ? 'var(--danger)' : 'var(--warn)') + ';color:' + (miss ? 'var(--danger)' : 'var(--warn)') + '"></span>'
+        + '<span class="ov-t-name">' + esc(x.c.name) + '</span>'
+        + '<span class="ov-t-meta">' + (miss ? '未巡检' : '部分完成') + u + '</span>'
+        + '</button>';
+    }).join('');
+    box.scrollTop = 0;
+  }
+
+  /* ---------------- 最近巡检（横向自动滚动，完整项目名） ---------------- */
+  function renderRecent(d) {
+    var box = $('ovRecent');
+    if (!box) return;
+    var nm = {};
+    d.customers.forEach(function (c) { nm[c.id] = c.name; });
+    var list = d.visits.slice().sort(function (a, b) {
+      return a.date < b.date ? 1 : (a.date > b.date ? -1 : 0);
+    }).slice(0, 16);
+    if (!list.length) { box.innerHTML = '<div class="scr-empty">暂无巡检记录</div>'; return; }
+    var one = list.map(function (v) {
+      var name = nm[v.customerId] || '（已删除客户）';
+      var txt = v.result === 'issue' ? '异常' : (v.result === 'other' ? '其他' : '正常');
+      var cls = v.result === 'issue' ? 'miss' : (v.result === 'other' ? 'local' : 'active');
+      return '<div class="ov-rec" data-cid="' + esc(v.customerId || '') + '" title="点击查看 ' + esc(name) + ' 详情">'
+        + '<span class="tag ' + cls + '">' + txt + '</span>'
+        + '<span class="n">' + esc(name) + '</span>'
+        + '<span class="d">' + esc(String(v.date || '').slice(5)) + (v.by ? ' · ' + esc(v.by) : '') + '</span>'
+        + '</div>';
+    }).join('');
+    box.innerHTML = '<div class="scr-rec-track">' + one + one + '</div>';
+    var track = box.querySelector('.scr-rec-track');
+    if (!track) return;
+    var oneW = track.scrollWidth / 2;
+    var avail = box.clientWidth || 0;
+    if (!avail || oneW > avail * 0.82) {
+      track.className = 'scr-rec-track on';
+      var dur = Math.max(18, Math.round((oneW || 900) / 48));
+      track.style.setProperty('--dur', dur + 's');
+    } else {
+      track.innerHTML = one;
+    }
+  }
+
+  /* ---------------- 业务提醒（规则派生，可滚动 + 自动滚动，悬停暂停） ---------------- */
+  var ALERT_HTML = '';
+  var ALERT_HOVER = false;
+
   function buildAlerts(d) {
     var p = d.p, list = [];
-    var lastOf = {}, issueOf = {};
+    var issueOf = {};
     d.visits.forEach(function (v) {
       if (!counted(v) || !v.date || !v.customerId) return;
-      if (!lastOf[v.customerId] || v.date > lastOf[v.customerId]) lastOf[v.customerId] = v.date;
       if (inQ(v, p) && v.result === 'issue' && (!issueOf[v.customerId] || v.date > issueOf[v.customerId])) {
         issueOf[v.customerId] = v.date;
       }
     });
     d.rows.forEach(function (r) {
-      var c = r.c, s = r.s, last = lastOf[c.id];
+      var c = r.c, s = r.s, last = d.lastOf[c.id];
       var nm = '<b>' + esc(c.name) + '</b>';
       if (s.status === 'miss') {
         list.push({ p: 0, c: '#f87171', t: last ? mmdd(last) : '待检', x: nm + ' 本季度尚未登记巡检记录' });
@@ -424,26 +568,46 @@
     list.sort(function (a, b2) { return a.p - b2.p; });
     return list.slice(0, 18);
   }
+  function layoutAlerts() {
+    var wrap = $('scrAlertsBox'), track = $('scrAlerts');
+    if (!wrap || !track || !ALERT_HTML) return;
+    track.className = 'scr-atrack';
+    wrap.classList.remove('auto');
+    track.innerHTML = ALERT_HTML;
+    var avail = wrap.clientHeight || 0;
+    if (avail > 0 && track.scrollHeight > avail + 4) {
+      track.innerHTML = ALERT_HTML + ALERT_HTML;
+      wrap.classList.add('auto');
+      wrap.scrollTop = 0;
+    }
+  }
   function renderAlerts(d) {
-    var track = $('scrAlerts'), wrap = $('scrAlertsBox');
+    var track = $('scrAlerts');
     if (!track) return;
     var list = buildAlerts(d);
     if (!list.length) {
+      ALERT_HTML = '';
       track.className = 'scr-atrack';
       track.innerHTML = '<div class="scr-empty">暂无提醒 · 客户巡检均在正常范围</div>';
       return;
     }
-    var one = list.map(function (a) {
+    ALERT_HTML = list.map(function (a) {
       return '<div class="scr-al" style="--c:' + a.c + '"><span class="tm">' + esc(a.t) + '</span><span class="dt"></span><span class="tx">' + a.x + '</span></div>';
     }).join('');
-    track.innerHTML = one + one;
-    track.className = 'scr-atrack';
-    /* 内容高度超过容器才滚动（避免少量提醒也来回跳） */
-    if (wrap) {
-      wrap.scrollTop = 0;
-      var half = track.scrollHeight / 2;
-      if (half > wrap.clientHeight + 4) track.className = 'scr-atrack on';
-    }
+    layoutAlerts();
+    raf(layoutAlerts);
+  }
+  function tickAlerts() {
+    var wrap = $('scrAlertsBox'), track = $('scrAlerts');
+    if (!wrap || !track || ALERT_HOVER) return;
+    if (!wrap.classList.contains('auto')) return;
+    var view = $('overviewView');
+    if (view && !view.classList.contains('on')) return;
+    var half = track.scrollHeight / 2;
+    if (!half) return;
+    var top = wrap.scrollTop + 0.55;
+    if (top >= half) top -= half;
+    wrap.scrollTop = top;
   }
 
   /* ---------------- 大屏骨架（面板标题 / 地图装饰） ----------------
@@ -462,7 +626,7 @@
     var hl = document.querySelector('#overviewView .scr-head-l');
     if (hl && !hl.querySelector('.scr-logo')) {
       hl.insertAdjacentHTML('beforeend',
-        '<img class="scr-logo" src="assets/zlogo.png" alt="ZDNS">'
+        '<img class="scr-logo" src="assets/zlogo-screen.png" alt="ZDNS">'
         + '<span class="scr-sys">客户巡检管理看板<i>INSPECTION COMMAND CENTER</i></span>');
     }
     Object.keys(PANELS).forEach(function (id) {
@@ -492,7 +656,8 @@
       if (rec) {
         rec.insertAdjacentHTML('beforebegin',
           '<div class="scr-legend"><span><i class="top"></i>优 ≥88%</span><span><i class="good"></i>良 80-88%</span>'
-          + '<span><i class="mid"></i>预警 70-80%</span><span><i class="low"></i>风险 &lt;70%</span><span><i class="none"></i>暂无数据</span></div>'
+          + '<span><i class="mid"></i>预警 70-80%</span><span><i class="low"></i>风险 &lt;70%</span><span><i class="none"></i>暂无数据</span>'
+          + '<span><i class="pt pt-ok"></i>已巡检</span><span><i class="pt pt-part"></i>部分完成</span><span><i class="pt pt-miss"></i>未巡检</span></div>'
           + '<div class="scr-mmeta" id="scrMapFoot"></div>');
       }
     }
@@ -516,31 +681,73 @@
     var svg = $('scrMap');
     if (svg) {
       svg.addEventListener('mousemove', function (ev) {
+        if (!TIP) return;
+        var pt = ev.target && ev.target.closest ? ev.target.closest('.sc-pt') : null;
+        if (pt) {
+          var info = DOT_INFO[pt.getAttribute('data-cid')];
+          if (!info) return;
+          TIP.innerHTML = '<b>' + esc(info.name) + '</b>'
+            + '<div class="row"><span>巡检状态</span><span><i class="st ' + info.st + '"></i>' + esc(info.stText) + '</span></div>'
+            + (info.region ? '<div class="row"><span>所属区域</span><span>' + esc(info.region) + '</span></div>' : '')
+            + '<div class="row"><span>最近巡检</span><span>' + esc(info.last || '暂无') + '</span></div>'
+            + '<div class="row"><span>操作</span><span>点击查看详情</span></div>';
+          TIP.classList.add('on');
+          var x = ev.clientX + 16, y = ev.clientY + 14;
+          if (x + 200 > window.innerWidth) x = ev.clientX - 200;
+          if (y + 130 > window.innerHeight) y = ev.clientY - 130;
+          TIP.style.left = x + 'px';
+          TIP.style.top = y + 'px';
+          return;
+        }
         var g = ev.target && ev.target.closest ? ev.target.closest('.sc-pv') : null;
-        if (!g || !TIP || !MAP) { if (TIP) TIP.classList.remove('on'); return; }
+        if (!g) { TIP.classList.remove('on'); return; }
         var name = g.getAttribute('data-name');
-        var info = window.__SCR_MAP_INFO && window.__SCR_MAP_INFO[name];
+        var pinfo = window.__SCR_MAP_INFO && window.__SCR_MAP_INFO[name];
         TIP.innerHTML = '<b>' + esc(name) + '</b>'
-          + (info
-            ? '<div class="row"><span>客户数</span><span>' + info.total + ' 家</span></div>'
-              + '<div class="row"><span>达标率</span><span>' + info.rate + '%</span></div>'
-              + '<div class="row"><span>累计巡检</span><span>' + fmt(info.visits) + ' 条</span></div>'
+          + (pinfo
+            ? '<div class="row"><span>客户数</span><span>' + pinfo.total + ' 家</span></div>'
+              + '<div class="row"><span>达标率</span><span>' + pinfo.rate + '%</span></div>'
+              + '<div class="row"><span>累计巡检</span><span>' + fmt(pinfo.visits) + ' 条</span></div>'
             : '<div class="row"><span>暂无客户数据</span><span>—</span></div>');
         TIP.classList.add('on');
-        var x = ev.clientX + 16, y = ev.clientY + 14;
-        if (x + 190 > window.innerWidth) x = ev.clientX - 190;
-        if (y + 110 > window.innerHeight) y = ev.clientY - 110;
-        TIP.style.left = x + 'px';
-        TIP.style.top = y + 'px';
+        var px = ev.clientX + 16, py = ev.clientY + 14;
+        if (px + 190 > window.innerWidth) px = ev.clientX - 190;
+        if (py + 110 > window.innerHeight) py = ev.clientY - 110;
+        TIP.style.left = px + 'px';
+        TIP.style.top = py + 'px';
       });
       svg.addEventListener('mouseleave', function () { if (TIP) TIP.classList.remove('on'); });
       svg.addEventListener('click', function (e) {
+        var pt = e.target && e.target.closest ? e.target.closest('.sc-pt') : null;
+        if (pt) {
+          if (TIP) TIP.classList.remove('on');
+          openCustomer(pt.getAttribute('data-cid'));
+          return;
+        }
         var g = e.target && e.target.closest ? e.target.closest('.sc-pv.has') : null;
         if (!g) return;
         if (TIP) TIP.classList.remove('on');
         drillProv(g.getAttribute('data-name'));
       });
     }
+
+    /* 最近巡检：点击项目打开客户详情 */
+    var recBox = $('ovRecent');
+    if (recBox) {
+      recBox.addEventListener('click', function (e) {
+        var t = e.target && e.target.closest ? e.target.closest('[data-cid]') : null;
+        if (!t) return;
+        openCustomer(t.getAttribute('data-cid'));
+      });
+    }
+
+    /* 业务提醒：悬停暂停自动滚动，可手动滚轮 */
+    var alBox = $('scrAlertsBox');
+    if (alBox) {
+      alBox.addEventListener('mouseenter', function () { ALERT_HOVER = true; });
+      alBox.addEventListener('mouseleave', function () { ALERT_HOVER = false; });
+    }
+    setInterval(tickAlerts, 24);
 
     /* 全屏投屏 */
     var fsBtn = $('btnScrFull');
@@ -588,6 +795,8 @@
       renderRings(d);
       renderTrend(d);
       renderMap(d);
+      renderTodoList(d);
+      renderRecent(d);
       renderAlerts(d);
     } catch (e) { /* 单次渲染异常不阻断主页面 */ }
   }
