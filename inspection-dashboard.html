@@ -1003,7 +1003,7 @@
 <link rel="stylesheet" href="assets/ai.css?v=5">
 <link rel="stylesheet" href="assets/cust-form.css?v=1">
 <link rel="stylesheet" href="assets/overview.css?v=1">
-<link rel="stylesheet" href="assets/screen.css?v=7">
+<link rel="stylesheet" href="assets/screen.css?v=8">
 </head>
 <body>
 <!-- V2：登录页 -->
@@ -3646,7 +3646,7 @@
         zoom: o.zoom || 5,
         center: o.center ? toLngLat(o.center) : undefined,
         viewMode: '2D',
-        mapStyle: 'amap://styles/normal'
+        mapStyle: 'amap://styles/darkblue'
       });
       this._handlers = {};
       /* 转发高德地图级 click：坐标点选（pickAt）依赖它 */
@@ -3742,7 +3742,7 @@
       var align = st.alignment || 'center';
       var tx = (align === 'center') ? '-50%' : (align === 'right' ? '-100%' : '0');
       return '<div style="transform:translate(' + tx + ',-50%) translateY(' + (Number(off.y) || 0) + 'px);' +
-        'white-space:nowrap;font-size:' + (st.size || 11) + 'px;color:' + esc(st.color || '#16233A') + ';' +
+        'white-space:nowrap;font-size:' + (st.size || 11) + 'px;color:' + esc(st.color || '#cfe6fa') + ';' +
         'background:' + esc(st.backgroundColor || 'transparent') + ';' +
         'border:' + (st.borderWidth || 0) + 'px solid ' + esc(st.borderColor || 'transparent') + ';' +
         'padding:' + esc(st.padding || '2px 6px') + ';border-radius:' + (st.borderRadius || 0) + 'px;' +
@@ -4162,18 +4162,18 @@
         map: map,
         styles: {
           name: new TMap.LabelStyle({
-            color: '#16233A', size: 11,
+            color: '#cfe6fa', size: 11,
             alignment: 'center', verticalAlignment: 'middle',
             offset: { x: 0, y: -44 },
-            backgroundColor: 'rgba(255,255,255,0.92)',
-            borderColor: '#D8E0EE', borderWidth: 1, padding: '2px 6px', borderRadius: 5
+            backgroundColor: 'rgba(6,20,44,.92)',
+            borderColor: '#1d4674', borderWidth: 1, padding: '2px 6px', borderRadius: 5
           }),
           nameOn: new TMap.LabelStyle({
             color: '#FFFFFF', size: 11,
             alignment: 'center', verticalAlignment: 'middle',
             offset: { x: 0, y: -44 },
-            backgroundColor: '#1466E8',
-            borderColor: '#0F55C9', borderWidth: 1, padding: '2px 6px', borderRadius: 5
+            backgroundColor: '#0284c7',
+            borderColor: '#22d3ee', borderWidth: 1, padding: '2px 6px', borderRadius: 5
           })
         },
         collisionOptions: { sameSource: true },
@@ -4443,10 +4443,10 @@
        ② 选中某区域 → 该区域所辖的每个省份各自上浮省名，直接落在对应省份版图上。 */
     try {
       var lblStyle = new TMap.LabelStyle({
-        color: '#1B2333', size: 12,
+        color: '#d8ecff', size: 12,
         alignment: 'center', verticalAlignment: 'middle',
-        backgroundColor: 'rgba(255,255,255,0.9)',
-        borderColor: '#D8E0EE', borderWidth: 1, padding: '3px 8px', borderRadius: 6
+        backgroundColor: 'rgba(6,20,44,.86)',
+        borderColor: '#1d4674', borderWidth: 1, padding: '3px 8px', borderRadius: 6
       });
       var labelItems = [];
       if (state.regionFilter && state.regionFilter !== 'all') {
@@ -4541,23 +4541,23 @@
   function infoHtmlFor(c) {
     var s = statusOf(c, state.quarter);
     var last = visitsOf(c.id)[0];
-    var colorName = s.status === 'ok' ? '#0E9F6E' : (s.status === 'part' ? '#D97706' : '#DC2626');
+    var colorName = s.status === 'ok' ? '#34d399' : (s.status === 'part' ? '#fbbf24' : '#f87171');
     var miss = missingMonths(s);
     return '<div style="min-width:214px;font-family:system-ui,-apple-system,\'PingFang SC\',sans-serif;">' +
-        '<div style="font-weight:600;font-size:13px;color:#1B2333;margin-bottom:3px;">' + esc(c.name) + '</div>' +
-        '<div style="font-size:11.5px;color:#5A6478;margin-bottom:7px;">' +
+        '<div style="font-weight:600;font-size:13px;color:#e8f6ff;margin-bottom:3px;">' + esc(c.name) + '</div>' +
+        '<div style="font-size:11.5px;color:#9fc1e2;margin-bottom:7px;">' +
           esc(regionNameOf(c)) + ' · ' + esc(c.province || '') + (c.city ? ' · ' + esc(c.city) : '') + '</div>' +
         '<div style="font-size:11.5px;color:' + colorName + ';font-weight:600;margin-bottom:5px;">' +
           esc(quarterLabel(state.quarter)) + '：' + statusText(c, s) + '</div>' +
         (miss.length
-          ? '<div style="font-size:11.5px;color:#D97706;margin-bottom:4px;">待补月份：' +
+          ? '<div style="font-size:11.5px;color:#fbbf24;margin-bottom:4px;">待补月份：' +
             esc(miss.map(monthLabel).join('、')) + '</div>'
           : '') +
-        '<div style="font-size:11.5px;color:#5A6478;">最近巡检：' + (last ? fmtDate(last.date) : '无记录') + '</div>' +
-        '<div style="font-size:11.5px;color:#5A6478;margin-top:2px;">频率要求：' + s.freq.label + '</div>' +
-        (last && last.note ? '<div style="font-size:11.5px;color:#5A6478;margin-top:6px;padding-top:6px;border-top:1px solid #EEF1F6;line-height:1.5;">备注：' + esc(last.note) + '</div>' : '') +
-        '<div style="margin-top:9px;padding-top:8px;border-top:1px solid #EEF1F6;">' +
-          '<span data-act="detail" data-id="' + c.id + '" style="display:inline-block;background:#1466E8;color:#fff;' +
+        '<div style="font-size:11.5px;color:#9fc1e2;">最近巡检：' + (last ? fmtDate(last.date) : '无记录') + '</div>' +
+        '<div style="font-size:11.5px;color:#9fc1e2;margin-top:2px;">频率要求：' + s.freq.label + '</div>' +
+        (last && last.note ? '<div style="font-size:11.5px;color:#9fc1e2;margin-top:6px;padding-top:6px;border-top:1px solid #1d4674;line-height:1.5;">备注：' + esc(last.note) + '</div>' : '') +
+        '<div style="margin-top:9px;padding-top:8px;border-top:1px solid #1d4674;">' +
+          '<span data-act="detail" data-id="' + c.id + '" style="display:inline-block;background:#0284c7;color:#fff;' +
           'border-radius:6px;padding:5px 11px;font-size:11.5px;cursor:pointer;user-select:none;">查看 / 登记巡检</span>' +
         '</div>' +
       '</div>';
