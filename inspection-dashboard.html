@@ -3781,7 +3781,7 @@
     MultiLabel.prototype.updateGeometries = function (list) { var self = this; (list || []).forEach(function (g) { self._sync(g); }); };
 
     /* TMap 的填充色是 rgba(…,a) 内嵌透明度；高德会丢弃 rgba 里的 alpha，
-       必须拆出来放到 fillOpacity，否则 8% 的淡填充会渲染成 100% 实心 */
+       必须拆出来放到 fillOpacity，否则低透明度的淡填充会渲染成 100% 实心 */
     function fillOf(st, dft) {
       var c = String(st.color || dft);
       var m = /rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([\d.]+)\s*\)/i.exec(c);
@@ -3816,7 +3816,7 @@
       if (this._items[g.id]) return;
       var st = this._styles[g.styleId] || {};
       var so = strokeOf(st);
-      var f = fillOf(st, 'rgba(20,102,232,0.08)');
+      var f = fillOf(st, 'rgba(20,102,232,0.01)');
       /* geometry.paths = [陆地块][环]；每块一个 AMap.Polygon，首环为外环、其余为洞 */
       var ovs = (g.paths || []).map(function (block) {
         return new AMap.Polygon({
@@ -4401,14 +4401,14 @@
     var claimed = {};   // 省份去重：即使数据中同省被多个区域包含，也只绘制一次
     DB.regions.forEach(function (r) {
       var sid = 'rg_' + r.id;
-      /* 区域按自身配色做更淡的透明填充（8%），描边同色实心保留边界识别；高德需把 alpha 交给
+      /* 区域按自身配色做极淡的透明填充（1%），描边同色实心保留边界识别；高德需把 alpha 交给
          fillOpacity，这里仍用 rgba 由 TMap 门面的 fillOf 拆解（见 buildTMapFacade） */
       polyStyles[sid] = new TMap.PolygonStyle({
-        color: hexToRgba(r.color, 0.08),
+        color: hexToRgba(r.color, 0.01),
         showBorder: true, borderColor: r.color, borderWidth: 1.5
       });
       circStyles[sid] = new TMap.CircleStyle({
-        color: hexToRgba(r.color, 0.08),
+        color: hexToRgba(r.color, 0.01),
         showBorder: true, borderColor: r.color, borderWidth: 1.5
       });
       (r.provinces || []).forEach(function (pn) {
