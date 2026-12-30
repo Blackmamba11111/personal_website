@@ -858,7 +858,7 @@
     scrRings: ['巡检覆盖维度', 'COVERAGE'],
     scrTrend: ['近 12 月巡检趋势', 'TREND', '单位：条'],
     scrMap: ['金融行业部客户巡检态势', 'MAP', '', 'scrMapMeta'],
-    ovRegions: ['区域达标排行', 'RANKING'],
+    ovRegions: ['区域达标完成率', 'COMPLETION RATE'],
     ovTodo: ['重点关注客户', 'FOCUS', '—', 'ovTodoHint'],
     scrAlertsBox: ['业务提醒', 'ALERTS', '规则自动生成']
   };

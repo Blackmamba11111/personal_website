@@ -1003,7 +1003,7 @@
 <link rel="stylesheet" href="assets/ai.css?v=5">
 <link rel="stylesheet" href="assets/cust-form.css?v=1">
 <link rel="stylesheet" href="assets/overview.css?v=1">
-<link rel="stylesheet" href="assets/screen.css?v=6">
+<link rel="stylesheet" href="assets/screen.css?v=7">
 </head>
 <body>
 <!-- V2：登录页 -->
@@ -6927,7 +6927,7 @@
     var arr = order.map(function (k) { return map[k]; })
       .sort(function (a, b) { return b.total - a.total; });
     if (!arr.length) { box.innerHTML = '<div class="ov-empty">暂无客户数据</div>'; return; }
-    box.innerHTML = arr.slice(0, 7).map(function (g) {
+    box.innerHTML = arr.map(function (g) {
       var w = function (n) { return (n / g.total * 100) + '%'; };
       return '<button type="button" class="ov-r-row" data-ovregion="' + esc(g.name) + '" title="查看该区域已完成 / 未完成巡检的项目">'
         + '<span class="ov-r-name">' + esc(g.name) + '</span>'
@@ -11394,7 +11394,7 @@
 <script src="assets/crm-name-pick.js?v=2" defer></script>
 <script src="assets/ai.js?v=7" defer></script>
 <script src="assets/ov-drill.js?v=1" defer></script>
-<script src="assets/screen.js?v=6" defer></script>
+<script src="assets/screen.js?v=7" defer></script>
 
 </body>
 </html>
