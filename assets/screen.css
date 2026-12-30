@@ -842,10 +842,11 @@ header.topbar .brand{color:#eaf8ff;}
   box-shadow:inset 0 0 0 1px rgba(34,211,238,.65),0 0 16px rgba(34,211,238,.22);}
 
 /* ---------- 地图与图例 ---------- */
-.map-wrap{background:#030a18;}
-/* 高德底图：AMap 2.0 在光栅回退下会忽略 mapStyle，这里只对瓦片层反相+色相翻转成深色；
-   区域面/标记/名称标签在 overlay 与 markers 层，不受影响，保持品牌色。 */
-#map .amap-layer-tile{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(1.06) saturate(.82);}
+.map-wrap{background:#071e2f;}
+/* 高德底图：AMap 2.0 在光栅回退下会忽略 mapStyle，这里把瓦片压暗并染成蓝青色（对齐
+   amap://styles/blue 的夜空蓝）；区域面/标记/名称标签在 overlay 与 markers 层，
+   不受影响，保持品牌色。 */
+#map .amap-layer-tile img{filter:brightness(.22) contrast(1.1) sepia(.85) hue-rotate(165deg) saturate(1.4) !important;}
 #map .amap-copyright,#map .amap-copyright *{color:rgba(125,211,252,.5) !important;background:transparent !important;text-shadow:none !important;}
 .legend{background:rgba(8,28,60,.82);border:1px solid rgba(56,189,248,.32);
   box-shadow:0 12px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(125,211,252,.12);
