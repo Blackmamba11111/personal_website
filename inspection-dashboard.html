@@ -1003,6 +1003,7 @@
 <link rel="stylesheet" href="assets/ai.css?v=5">
 <link rel="stylesheet" href="assets/cust-form.css?v=1">
 <link rel="stylesheet" href="assets/overview.css?v=1">
+<link rel="stylesheet" href="assets/screen.css?v=1">
 </head>
 <body>
 <!-- V2：登录页 -->
@@ -1596,47 +1597,37 @@
   <button type="button" id="umLogout" class="danger">退出登录</button>
 </div>
 
-<!-- 总览页（2026-11-09 重设计新增） -->
+<!-- 总览 · 客户巡检运营中心 -->
 <div class="page" id="overviewView">
-  <div class="page-head">
-    <button type="button" class="btn sm" id="btnOverviewBack">← 返回看板</button>
-    <h2>总览</h2>
-    <span class="sub" id="ovSub">—</span>
-    <div class="spacer"></div>
-    <div class="qbox">
-      <label for="ovQuarter">季度</label>
-      <select id="ovQuarter"></select>
-    </div>
-    <button type="button" class="btn" id="btnOvRemind">查看待办</button>
-  </div>
-  <div class="page-body ov-body">
-    <section class="ov-kpis" id="ovKpis"></section>
-    <div class="ov-grid">
-      <section class="ov-card">
-        <div class="ov-card-hd">
-          <h3>区域覆盖</h3>
-          <span class="hint">按区域查看客户数与达标率</span>
-        </div>
-        <div class="ov-regions" id="ovRegions"></div>
-      </section>
-      <section class="ov-card">
-        <div class="ov-card-hd">
-          <h3>优先处理</h3>
-          <span class="hint" id="ovTodoHint">—</span>
-        </div>
-        <div class="ov-todo" id="ovTodo"></div>
-      </section>
-    </div>
-    <section class="ov-card ov-card-fill">
-      <div class="ov-card-hd">
-        <h3>最近巡检</h3>
-        <span class="hint">最新 8 条记录</span>
-      </div>
-      <div class="ov-recent" id="ovRecent"></div>
-    </section>
-  </div>
+<div class="scr-wrap">
+<header class="scr-head">
+<div class="scr-head-l"><button type="button" class="scr-btn" id="btnOverviewBack">← 返回看板</button></div>
+<div class="scr-head-c"><h2>客户巡检运营中心</h2><p>金融行业部客户巡检 · 达标分析 · 风险预警</p></div>
+<div class="scr-head-r">
+<span class="scr-q"><label for="ovQuarter">季度</label><select id="ovQuarter"></select></span>
+<button type="button" class="scr-btn" id="btnOvRemind">查看待办</button>
+<button type="button" class="scr-btn" id="btnScrFull">⛶ 全屏</button>
+<span class="scr-clk" id="scrClock">--:--:--</span>
 </div>
-
+</header>
+<section class="ov-kpis" id="ovKpis"></section>
+<main class="scr-main">
+<aside class="scr-col">
+<section class="scr-panel"><div class="scr-pbd" id="scrOverview"></div></section>
+<section class="scr-panel"><div class="scr-pbd"><div class="scr-rings" id="scrRings"></div></div></section>
+<section class="scr-panel scr-grow"><div class="scr-pbd"><svg class="scr-trend" id="scrTrend" viewBox="0 0 400 180" preserveAspectRatio="none"></svg></div></section>
+</aside>
+<section class="scr-panel scr-map"><div class="scr-pbd scr-mapbd"><div class="scr-mapstage"><svg id="scrMap" viewBox="0 0 900 560" preserveAspectRatio="xMidYMid meet"></svg></div><div class="ov-recent scr-recent" id="ovRecent"></div></div></section>
+<aside class="scr-col">
+<section class="scr-panel"><div class="scr-pbd"><div class="ov-regions" id="ovRegions"></div></div></section>
+<section class="scr-panel"><div class="scr-pbd"><div class="ov-todo" id="ovTodo"></div></div></section>
+<section class="scr-panel scr-grow"><div class="scr-pbd scr-albd"><div class="scr-alerts" id="scrAlertsBox"><div class="scr-atrack" id="scrAlerts"></div></div></div></section>
+</aside>
+</main>
+<footer class="scr-foot"><span>数据口径：<b>季度达标率 = 已达标客户 / 客户总数</b></span><span>覆盖范围：<b id="scrScope">—</b></span><span>统计周期：<b id="scrPeriod">—</b></span><span id="ovSub" class="scr-fr">—</span></footer>
+</div>
+</div>
+<div class="scr-tip" id="scrTip"></div>
 <!-- V2：用户管理页（超级管理员） -->
 <div class="page" id="usersView">
   <div class="page-head">
@@ -6825,6 +6816,7 @@
     var sub = document.getElementById('ovSub');
     if (sub) sub.textContent = quarterLabel(qk) + ' · ' + DB.customers.length + ' 家客户';
     renderOvKpis(qk); renderOvRegions(qk); renderOvTodo(qk); renderOvRecent();
+    if (window.__screen) window.__screen.render();
   }
   function renderOvKpis(qk) {
     var box = document.getElementById('ovKpis');
@@ -6935,7 +6927,7 @@
     var arr = order.map(function (k) { return map[k]; })
       .sort(function (a, b) { return b.total - a.total; });
     if (!arr.length) { box.innerHTML = '<div class="ov-empty">暂无客户数据</div>'; return; }
-    box.innerHTML = arr.slice(0, 10).map(function (g) {
+    box.innerHTML = arr.slice(0, 7).map(function (g) {
       var w = function (n) { return (n / g.total * 100) + '%'; };
       return '<button type="button" class="ov-r-row" data-ovregion="' + esc(g.name) + '" title="查看该区域已完成 / 未完成巡检的项目">'
         + '<span class="ov-r-name">' + esc(g.name) + '</span>'
@@ -6960,7 +6952,7 @@
     var hint = document.getElementById('ovTodoHint');
     if (hint) hint.textContent = list.length ? ('共 ' + list.length + ' 家未达标') : '全部达标';
     if (!list.length) { box.innerHTML = '<div class="ov-empty">本季度所有客户均已达标</div>'; return; }
-    box.innerHTML = list.slice(0, 9).map(function (x) {
+    box.innerHTML = list.slice(0, 6).map(function (x) {
       var miss = x.s.status === 'miss';
       var u = x.s.units ? (' ' + x.s.units.done + '/' + x.s.units.total + ' 组') : '';
       return '<button type="button" class="ov-todo-item" data-cid="' + esc(x.c.id) + '">'
@@ -6975,7 +6967,7 @@
     if (!box) return;
     var vs = DB.visits.slice().sort(function (a, b) {
       return a.date < b.date ? 1 : (a.date > b.date ? -1 : 0);
-    }).slice(0, 8);
+    }).slice(0, 6);
     if (!vs.length) { box.innerHTML = '<div class="ov-empty">暂无巡检记录</div>'; return; }
     box.innerHTML = vs.map(function (v) {
       var nm = ovNameOf(v.customerId) || '（已删除客户）';
@@ -7583,7 +7575,7 @@
         scope: AUTH.scope || ''
       };
     },
-    regionNameOf: regionNameOf, statusOf: statusOf,
+    regionNameOf: regionNameOf, statusOf: statusOf, warrantyBadgeOf: warrantyBadgeOf, openOvDrill: openOvDrill,
     users: function () { return userList(); },
     refreshUsers: function () { return refreshUsersThen(true); },
     openDetail: openDetail, openModal: openModal, askConfirm: askConfirm
@@ -11402,6 +11394,7 @@
 <script src="assets/crm-name-pick.js?v=2" defer></script>
 <script src="assets/ai.js?v=7" defer></script>
 <script src="assets/ov-drill.js?v=1" defer></script>
+<script src="assets/screen.js?v=1" defer></script>
 
 </body>
 </html>
