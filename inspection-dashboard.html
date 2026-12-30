@@ -136,12 +136,7 @@
   .spacer{flex:1;}
   @media (max-width:1180px){ .brand .txt{display:none;} }
   .brand{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13.5px;letter-spacing:.2px;white-space:nowrap;}
-  .brand .logo{
-    width:24px;height:24px;border-radius:var(--r-sm);
-    background:linear-gradient(145deg,#1B6FF0,#0F55C9 62%,#0B46A6);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.28), 0 1px 2px rgba(11,18,31,.18);
-    display:grid;place-items:center;color:#fff;font-size:12px;font-weight:700;letter-spacing:0;
-  }
+  .brand .logo{height:26px;width:auto;display:block;}
   .brand .txt{line-height:1.2;}
   .brand small{color:var(--ink-3);font-weight:500;font-size:10.5px;letter-spacing:.06em;
     font-family:var(--font-mono);text-transform:uppercase;}
@@ -1003,7 +998,7 @@
 <link rel="stylesheet" href="assets/ai.css?v=5">
 <link rel="stylesheet" href="assets/cust-form.css?v=1">
 <link rel="stylesheet" href="assets/overview.css?v=1">
-<link rel="stylesheet" href="assets/screen.css?v=10">
+<link rel="stylesheet" href="assets/screen.css?v=11">
 </head>
 <body>
 <!-- V2：登录页 -->
@@ -1046,7 +1041,7 @@
 <div class="app">
   <header class="topbar">
     <div class="brand">
-      <div class="logo">巡</div>
+      <img class="logo" src="assets/zlogo-screen.png" alt="ZDNS">
       <div class="txt">客户巡检管理看板<br><small id="brandRegion">多单位巡检台账</small></div>
     </div>
     <div class="navseg" id="navSeg">

@@ -788,8 +788,9 @@ header.topbar{
   box-shadow:0 8px 22px rgba(0,0,0,.45),inset 0 -1px 0 rgba(125,211,252,.08);
 }
 header.topbar .brand{color:#eaf8ff;}
-.brand .logo{background:linear-gradient(145deg,#22d3ee,#0ea5e9 62%,#0284c7);color:#04182f;
-  box-shadow:0 0 14px rgba(34,211,238,.35),inset 0 1px 0 rgba(255,255,255,.35);}
+/* 顶栏 logo：与总览大屏一致，透明底青白 ZDNS 标 + 青色辉光，不垫实色方块 */
+.brand img.logo{height:26px;width:auto;display:block;background:none;border-radius:0;
+  filter:drop-shadow(0 0 9px rgba(34,211,238,.55));}
 .brand small{color:#6f97c2;}
 .navseg{background:rgba(4,16,36,.85);border:1px solid rgba(56,189,248,.22);}
 .navseg button{color:#7d9fc4;}
