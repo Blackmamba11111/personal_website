@@ -1018,6 +1018,13 @@ html body #bkView{
 }
 .auth .field input::placeholder{color:#a8abb2;}
 
+/* 客户名称 / 地点标签层（无图标的 AMap 标记）不拦截鼠标：
+   标签 DOM 位于点位之上且带自身包围盒，密集区域会盖住客户点位，
+   导致点位悬停信息窗与点击气泡失效、拖拽地图被截断。点击穿透后由
+   下方的点位标记或地图自身接管（坐标拾取模式走地图 click，仍可用）。 */
+#map .amap-marker:not(:has(> .amap-icon)),
+#map .amap-marker:not(:has(> .amap-icon)) > div{pointer-events:none !important;}
+
 /* ============================================================================
    主看板客户点位（高德 AMap 标记 DOM）：中心亮点 + 双层发光圆环 + 脉冲
    保留达标状态色：绿=已巡检 / 黄=部分完成 / 红=未巡检；不作用于搜索候选点。

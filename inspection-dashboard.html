@@ -998,7 +998,7 @@
 <link rel="stylesheet" href="assets/ai.css?v=5">
 <link rel="stylesheet" href="assets/cust-form.css?v=1">
 <link rel="stylesheet" href="assets/overview.css?v=1">
-<link rel="stylesheet" href="assets/screen.css?v=12">
+<link rel="stylesheet" href="assets/screen.css?v=13">
 </head>
 <body>
 <!-- V2：登录页 -->
@@ -3344,6 +3344,8 @@
      双击已经直达台账，单击再跳一次没有意义；延迟 220ms 执行，双击会先取消它。
      正在填写巡检内容时先确认，避免误点丢掉刚录入的备注与附件。 */
   var detailSwitchTimer = 0;
+  /* 单击卡片会重绘列表替换 DOM，原生 dblclick 不触发：按同卡片+时间+位置自判双击 */
+  var cardTap = { id: '', t: 0, x: 0, y: 0 };
   function cancelDetailSwitch() {
     if (detailSwitchTimer) { clearTimeout(detailSwitchTimer); detailSwitchTimer = 0; }
   }
@@ -3448,17 +3450,15 @@
     if (orphan.length) drawGroup('未归类', '#94A3B8', orphan);
 
     box.innerHTML = html;
-    /* 双击卡片：打开详情并直接落到「巡检台账」（登记巡检 + 历史记录） */
-    box.ondblclick = function (e) {
-      var el = e.target.closest ? e.target.closest('.card-cust') : null;
-      if (!el) return;
-      e.preventDefault();
-      cancelDetailSwitch();
-      openDetail(el.getAttribute('data-id'), { section: 'dVisitFormBlock' });
-    };
+    box.ondblclick = function (e) { var el = e.target.closest && e.target.closest('.card-cust'); if (el) openDetail(el.getAttribute('data-id'), { section: 'dVisitFormBlock' }); };
     Array.prototype.forEach.call(box.querySelectorAll('.card-cust'), function (el) {
-      el.onclick = function () {
+      el.onclick = function (e) {
         var id = el.getAttribute('data-id');
+        var now = Date.now(), cx = e.clientX || 0, cy = e.clientY || 0, t = cardTap;
+        if (t.id === id && now - t.t < 450 && Math.abs(cx - t.x) <= 10 && Math.abs(cy - t.y) <= 10) {
+          cardTap = { id: '', t: 0, x: 0, y: 0 }; cancelDetailSwitch(); openDetail(id, { section: 'dVisitFormBlock' }); return;
+        }
+        cardTap = { id: id, t: now, x: cx, y: cy };
         /* 以详情当前展示的客户为基准：确认框被取消时 selectedId 已改，不能拿它判断 */
         var shownId = state.detailId;
         /* 选中左侧客户即在地图定位（2026-11-09）：居中 + 高亮环 + 信息窗。
@@ -3726,6 +3726,7 @@
       });
       marker.on('mouseover', function () { self._emit('hover', { geometry: { id: g.id, position: g.position } }); });
       marker.on('mouseout', function () { self._emit('hover', { geometry: null }); });
+      marker.on('dblclick', function (e) { self._emit('dblclick', { geometry: { id: g.id, position: g.position }, latLng: e && e.lnglat }); });
     };
     MultiMarker.prototype.setGeometries = function (list) { this._prune(list); var self = this; (list || []).forEach(function (g) { self._sync(g); }); };
     /* 与 TMap 语义一致：按 id 增量更新，不能 prune（否则只传一个就会删掉其余标记） */
@@ -4150,6 +4151,12 @@
         if (g && g.id) hoverCustomer(g.id);
         else hoverLeave();
       });
+      /* 双击客户点位直达「登记巡检」 */
+      markerLayer.on('dblclick', function (evt) {
+        var g = evt && evt.geometry;
+        if (!g || !g.id || pickAt(evt.latLng || g.position)) return;
+        cancelDetailSwitch(); openDetail(g.id, { section: 'dVisitFormBlock' });
+      });
     }
     /* 客户名称标签层：与标记同源渲染；开启图层内碰撞，密集区域自动让位避免文字互相压盖 */
     if (!custLabelLayer) {
@@ -4563,24 +4570,15 @@
     infoWindow.setContent(infoHtmlFor(c));
     infoWindow.open();
   }
-  /* 光晕半径（2026-11-09）：固定地理半径，交给地图按比例缩放——放大时圈变大、缩小时变小，
-     像地图上的一个真实范围（而不是贴在屏幕上的固定贴片）。
-     旧公式 8000×1.7^(9-z) 只在 z<9 补偿、z≥9 恒 8km，在选中后的 12 级视野里等于
-     265px 半径（直径 530px），整个屏幕糊成一片蓝；改成 1.2km 后 12 级约 40px，
-     与标记比例相称，往上放大才逐级铺开。 */
+  /* 光晕半径：固定地理半径，随地图缩放（1.2km 在 12 级约 40px，与标记比例相称） */
   var HALO_M = 1200;
   function haloRadius() { return HALO_M; }
 
   /* 点选定位时至少拉到城区级：省级视野里把一个点居中，肉眼等于没动 */
   var FOCUS_MIN_ZOOM = 12;
 
-  /* 抽屉遮挡补偿（2026-11-18 重写）。
-     目标：点落在「可见区」的视觉中心 —— 即左侧客户栏右边界到右侧详情抽屉左边界的中点。
-     旧实现用 ovW >= ovH 判断抽屉贴右还是贴底，在同一块屏幕里并不可靠：
-     1920 宽下右抽屉与地图重叠 883px、而地图高约 960px，被误判成底部抽屉，
-     补偿方向由「左移」变成「上移」，点自然就歪了。
-     改为按「是否贴住容器右/下边」判断方向，补偿量取可见区中心与几何中心之差。
-     可见区过窄（<28%）时不补偿，否则会把点挤到边缘。 */
+  /* 抽屉遮挡补偿：按是否贴住容器右/下边判断方向，把点推到可见区（左栏与详情栏之间）中心；
+     可见区过窄（<28%）时不补偿，避免把点挤到边缘。 */
   function panelOffsetOf(m, d) {
     var out = { dx: 0, dy: 0 };
     if (!m || !d) return out;
@@ -7383,8 +7381,7 @@
 
   var AUTH = { user: null, scope: '', attachMax: 0, servers: [], mine: false, ledger: null, officePreview: false };
   var appBooted = false;
-  /* 与服务端的同步状态：dirty 表示本地有尚未推送成功的改动；
-     keys 记录「哪几份台账」待推送（多台账时公共 / 我的各自独立，不能互相覆盖） */
+  /* 同步状态：dirty=有未推送改动；keys=待推送的台账（多台账各自独立） */
   var SYNC = { dirty: false, timer: null, warnShown: false, lastAt: '', keys: {} };
 
   /* ---------- 多台账（2026-11-09） ----------
