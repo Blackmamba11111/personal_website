@@ -1017,3 +1017,92 @@ html body #bkView{
   background:#fff;border-color:#dcdfe6;color:#303133;
 }
 .auth .field input::placeholder{color:#a8abb2;}
+
+/* ============================================================================
+   主看板客户点位（高德 AMap 标记 DOM）：中心亮点 + 双层发光圆环 + 脉冲
+   保留达标状态色：绿=已巡检 / 黄=部分完成 / 红=未巡检；不作用于搜索候选点。
+   ========================================================================== */
+#map .amap-marker > .amap-icon:has(> img[src*="0E9F6E"]),
+#map .amap-marker > .amap-icon:has(> img[src*="D97706"]),
+#map .amap-marker > .amap-icon:has(> img[src*="DC2626"]){--gr:52,211,153;}
+#map .amap-marker > .amap-icon:has(> img[src*="D97706"]){--gr:251,191,36;}
+#map .amap-marker > .amap-icon:has(> img[src*="DC2626"]){--gr:248,113,113;}
+
+#map .amap-marker > .amap-icon:has(> img[src*="0E9F6E"]),
+#map .amap-marker > .amap-icon:has(> img[src*="D97706"]),
+#map .amap-marker > .amap-icon:has(> img[src*="DC2626"]){
+  position:relative;overflow:visible !important;
+  background:radial-gradient(circle at 13px 35px,#ffffff 0 1.5px,rgba(var(--gr),1) 2.5px,rgba(var(--gr),.55) 5px,rgba(var(--gr),0) 10.5px) !important;
+}
+#map .amap-marker > .amap-icon > img[src*="0E9F6E"],
+#map .amap-marker > .amap-icon > img[src*="D97706"],
+#map .amap-marker > .amap-icon > img[src*="DC2626"]{display:none !important;}
+#map .amap-marker > .amap-icon:has(> img[src*="0E9F6E"])::before,
+#map .amap-marker > .amap-icon:has(> img[src*="D97706"])::before,
+#map .amap-marker > .amap-icon:has(> img[src*="DC2626"])::before,
+#map .amap-marker > .amap-icon:has(> img[src*="0E9F6E"])::after,
+#map .amap-marker > .amap-icon:has(> img[src*="D97706"])::after,
+#map .amap-marker > .amap-icon:has(> img[src*="DC2626"])::after{
+  content:"";position:absolute;left:13px;top:35px;border-radius:50%;pointer-events:none;transform:translate(-50%,-50%);
+}
+#map .amap-marker > .amap-icon:has(> img[src*="0E9F6E"])::before,
+#map .amap-marker > .amap-icon:has(> img[src*="D97706"])::before,
+#map .amap-marker > .amap-icon:has(> img[src*="DC2626"])::before{
+  width:17px;height:17px;border:1.5px solid rgba(var(--gr),.88);
+  box-shadow:0 0 8px rgba(var(--gr),.55),inset 0 0 6px rgba(var(--gr),.28);
+  animation:mGlowBreath 2.2s ease-in-out infinite;
+}
+#map .amap-marker > .amap-icon:has(> img[src*="0E9F6E"])::after,
+#map .amap-marker > .amap-icon:has(> img[src*="D97706"])::after,
+#map .amap-marker > .amap-icon:has(> img[src*="DC2626"])::after{
+  width:26px;height:26px;border:1.4px solid rgba(var(--gr),.8);box-shadow:0 0 10px rgba(var(--gr),.45);
+  animation:mGlowPulse 2.2s ease-out infinite;
+}
+@keyframes mGlowPulse{
+  0%{transform:translate(-50%,-50%) scale(.62);opacity:.95;}
+  70%{opacity:.22;}
+  100%{transform:translate(-50%,-50%) scale(1.55);opacity:0;}
+}
+@keyframes mGlowBreath{0%,100%{opacity:.62;}50%{opacity:1;}}
+
+/* ============================================================================
+   总览大屏地图 3D（高德 3D 倾斜暗色视图）
+   ========================================================================== */
+#overviewView .scr-mapstage #scrMap3d{position:absolute;inset:0;z-index:3;display:none;background:#050b16;}
+#overviewView .scr-mapstage.is3d #scrMap3d{display:block;}
+#overviewView .scr-mapstage.is3d #scrMap{display:none;}
+#overviewView .scr-mapstage.is3d .scr-deco,
+#overviewView .scr-mapstage.is3d .scr-scan{display:none;}
+#overviewView .scr-mapstage .scr-mvig{display:none;position:absolute;inset:0;z-index:8;pointer-events:none;
+  background:radial-gradient(ellipse 82% 80% at 50% 55%,transparent 52%,rgba(2,8,20,.58) 100%),
+             linear-gradient(180deg,rgba(4,12,26,.92) 0%,rgba(4,12,26,.35) 9%,transparent 20%);}
+#overviewView .scr-mapstage.is3d .scr-mvig{display:block;}
+#overviewView #scrMap3d .amap-logo,
+#overviewView #scrMap3d .amap-copyright{display:none !important;}
+
+/* 总览 3D 客户点位：中心亮点 + 双层发光圆环 + 脉冲（按巡检状态分色） */
+#overviewView .ov-pm{position:relative;width:34px;height:34px;cursor:pointer;}
+#overviewView .ov-pm b{position:absolute;left:50%;top:50%;width:9px;height:9px;border-radius:50%;
+  transform:translate(-50%,-50%);
+  background:radial-gradient(circle,#ffffff 0 24%,rgba(var(--pr),1) 52%,rgba(var(--pr),.35) 100%);
+  box-shadow:0 0 6px rgba(255,255,255,.85),0 0 12px 3px rgba(var(--pr),.85),0 0 22px 6px rgba(var(--pr),.35);}
+#overviewView .ov-pm .ov-pm-r1,#overviewView .ov-pm .ov-pm-r2{position:absolute;left:50%;top:50%;border-radius:50%;
+  transform:translate(-50%,-50%);pointer-events:none;}
+#overviewView .ov-pm .ov-pm-r1{width:19px;height:19px;border:1.5px solid rgba(var(--pr),.88);
+  box-shadow:0 0 9px rgba(var(--pr),.55),inset 0 0 7px rgba(var(--pr),.25);
+  animation:ovPmBreath 2.2s ease-in-out infinite;}
+#overviewView .ov-pm .ov-pm-r2{width:30px;height:30px;border:1.4px solid rgba(var(--pr),.78);
+  box-shadow:0 0 12px rgba(var(--pr),.45);animation:ovPmPulse 2.2s ease-out infinite;}
+#overviewView .ov-pm-ok{--pr:52,211,153;}
+#overviewView .ov-pm-part{--pr:251,191,36;}
+#overviewView .ov-pm-miss{--pr:248,113,113;}
+@keyframes ovPmPulse{
+  0%{transform:translate(-50%,-50%) scale(.55);opacity:.95;}
+  70%{opacity:.2;}
+  100%{transform:translate(-50%,-50%) scale(1.55);opacity:0;}
+}
+@keyframes ovPmBreath{0%,100%{opacity:.62;}50%{opacity:1;}}
+
+/* 总览 3D 地图地名叠加层（2D canvas，像素投影 + 碰撞避让） */
+#overviewView .scr-mapstage .scr-ovlbl{display:none;position:absolute;inset:0;z-index:7;width:100%;height:100%;pointer-events:none;}
+#overviewView .scr-mapstage.is3d .scr-ovlbl{display:block;}

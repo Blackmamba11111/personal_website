@@ -760,6 +760,352 @@
     if (scope) scope.textContent = d.provinces.length + ' 个省级区域 · ' + d.total + ' 家客户 · ' + fmt(d.visits.length) + ' 条巡检记录';
     var period = $('scrPeriod');
     if (period) period.textContent = d.snap.quarterLabel || d.qk;
+    renderMap3D(d, map);
+  }
+
+  /* ================= 总览地图 3D（高德 JS API 2.0 3D 倾斜暗色视图） =================
+     底图：amap://styles/dark + features=[bg,road] + showLabel=false（无 POI/路名）；
+     在 3D 倾斜视角上叠加：省份达标色面 + 发光省界、地市界细线、地市/县区地名、
+     按巡检状态分色的发光脉冲点位；交互沿用原 SVG：点省份下钻、点客户看详情、悬浮提示。
+     高德 SDK 未就绪/创建失败时保持原 SVG 地图（runMap3D 不切 is3d 类），保证可用性。 */
+  var OVMAP = null, OVMAP_FAILED = false, OVMAP_POLL = 0, OVMAP_SIG = '';
+  var PROV3D = {
+    top:  { fill: '#34d399', line: '#5eead4', glow: '#34d399', fo: 0.3, lo: 0.95 },
+    good: { fill: '#38bdf8', line: '#7dd3fc', glow: '#22d3ee', fo: 0.26, lo: 0.9 },
+    mid:  { fill: '#fbbf24', line: '#fde68a', glow: '#fbbf24', fo: 0.26, lo: 0.9 },
+    low:  { fill: '#fb7185', line: '#fda4af', glow: '#fb7185', fo: 0.28, lo: 0.92 },
+    none: { fill: '#1d4672', line: '#4b7cb8', glow: '#4b7cb8', fo: 0.16, lo: 0.45 }
+  };
+
+  function hideTip() { if (TIP) TIP.classList.remove('on'); }
+
+  function placeTip(ev) {
+    if (!TIP) return;
+    var oe = ev && (ev.originEvent || ev.domEvent || ev) || {};
+    var x = oe.clientX, y = oe.clientY;
+    if (typeof x !== 'number') {
+      var r = OVMAP && OVMAP.box ? OVMAP.box.getBoundingClientRect() : null;
+      var px = ev && ev.pixel;
+      if (r && px && px.getX) { x = r.left + px.getX(); y = r.top + px.getY(); }
+    }
+    if (typeof x !== 'number') { x = (window.innerWidth / 2) | 0; y = (window.innerHeight / 2) | 0; }
+    var tx = x + 16, ty = y + 14;
+    if (tx + 200 > window.innerWidth) tx = x - 210;
+    if (ty + 130 > window.innerHeight) ty = y - 130;
+    TIP.style.left = Math.max(6, tx) + 'px';
+    TIP.style.top = Math.max(6, ty) + 'px';
+  }
+
+  function showProvTip(ev, name) {
+    if (!TIP) return;
+    var pinfo = window.__SCR_MAP_INFO && window.__SCR_MAP_INFO[name];
+    TIP.innerHTML = '<b>' + esc(name) + '</b>'
+      + (pinfo
+        ? '<div class="row"><span>客户数</span><span>' + pinfo.total + ' 家</span></div>'
+          + '<div class="row"><span>达标率</span><span>' + pinfo.rate + '%</span></div>'
+          + '<div class="row"><span>累计巡检</span><span>' + fmt(pinfo.visits) + ' 条</span></div>'
+        : '<div class="row"><span>暂无客户数据</span><span>—</span></div>');
+    TIP.classList.add('on');
+    placeTip(ev);
+  }
+
+  function showDotTip(ev, cid) {
+    var info = DOT_INFO[cid];
+    if (!info || !TIP) return;
+    TIP.innerHTML = '<b>' + esc(info.name) + '</b>'
+      + '<div class="row"><span>巡检状态</span><span><i class="st ' + info.st + '"></i>' + esc(info.stText) + '</span></div>'
+      + (info.region ? '<div class="row"><span>所属区域</span><span>' + esc(info.region) + '</span></div>' : '')
+      + '<div class="row"><span>最近巡检</span><span>' + esc(info.last || '暂无') + '</span></div>'
+      + '<div class="row"><span>操作</span><span>点击查看详情</span></div>';
+    TIP.classList.add('on');
+    placeTip(ev);
+  }
+
+  function ovBounds(map) {
+    var a = [999, 999, -999, -999];
+    map.raw.forEach(function (p) {
+      (p._rings || []).forEach(function (rings) {
+        (rings || []).forEach(function (ring) {
+          (ring || []).forEach(function (pt) {
+            if (!pt || !isFinite(pt[0]) || !isFinite(pt[1])) return;
+            if (pt[0] < a[0]) a[0] = pt[0];
+            if (pt[1] < a[1]) a[1] = pt[1];
+            if (pt[0] > a[2]) a[2] = pt[0];
+            if (pt[1] > a[3]) a[3] = pt[1];
+          });
+        });
+      });
+    });
+    return a[0] < a[2] && a[1] < a[3] ? a : null;
+  }
+
+  /* 3D 倾斜视角：按可视区与经纬跨度手算中心/级别（不含南海诸岛低纬点，避免整图缩成一小块） */
+  function ovFit() {
+    var o = OVMAP; if (!o || !o.bounds) return;
+    var b = o.bounds;
+    var W = o.box.clientWidth || 800, H = o.box.clientHeight || 600;
+    var latMin = Math.max(b[1], 16);
+    function merc(lat) {
+      var r = lat * Math.PI / 180;
+      return Math.log(Math.tan(Math.PI / 4 + r / 2)) / (2 * Math.PI);
+    }
+    var fx = (b[2] - b[0]) / 360;
+    var fy = Math.max(0.02, Math.abs(merc(b[3]) - merc(latMin)));
+    var z = Math.min(Math.log2((W * 0.92) / (256 * fx)), Math.log2((H * 0.78) / (256 * fy)));
+    z = Math.max(3.2, Math.min(11, z + 0.35));
+    try {
+      o.amap.setZoomAndCenter(z, [(b[0] + b[2]) / 2, (latMin + b[3]) / 2 - 1.8]);
+    } catch (e) {}
+  }
+
+  function ensureOvMap(stage) {
+    if (OVMAP) return OVMAP;
+    var box = $('scrMap3d');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'scrMap3d';
+      box.className = 'scr-map3d';
+      stage.insertBefore(box, stage.firstChild);
+    }
+    var am;
+    try {
+      am = new window.AMap.Map(box, {
+        viewMode: '3D', pitch: 48, rotation: -10, zoom: 4.4, center: [104, 35.5],
+        mapStyle: 'amap://styles/dark', features: ['bg', 'road'],
+        showLabel: false, resizeEnable: true, dragEnable: true, zoomEnable: true,
+        rotateEnable: true, pitchEnable: true, doubleClickZoom: true
+      });
+    } catch (e) { OVMAP_FAILED = true; return null; }
+    var cv = document.createElement('canvas');
+    cv.className = 'scr-ovlbl';
+    stage.appendChild(cv);
+    OVMAP = { amap: am, box: box, bg: [], marks: [], labels: null, bounds: null, fit: '', vig: null, cv: cv, raw: null, lblRaf: 0 };
+    stage.insertAdjacentHTML('beforeend', '<div class="scr-mvig"></div>');
+    OVMAP.vig = stage.querySelector('.scr-mvig');
+    ['mapmove', 'move', 'zoomchange', 'rotatechange', 'pitchchange', 'resize'].forEach(function (ev) {
+      try { am.on(ev, ovScheduleLabels); } catch (e) {}
+    });
+    try {
+      am.on('complete', function () {
+        if (!OVMAP) return;
+        try { OVMAP.amap.resize(); } catch (e) {}
+        ovFit(); ovDrawLabels();
+      });
+    } catch (e) {}
+    window.addEventListener('resize', function () {
+      if (!OVMAP) return;
+      try { OVMAP.amap.resize(); } catch (e) {}
+      if ($('overviewView') && $('overviewView').classList.contains('on')) ovFit();
+    });
+    return OVMAP;
+  }
+
+  function ovBindProv(poly, name, info) {
+    poly.on('mouseover', function (e) { showProvTip(e, name); });
+    poly.on('mousemove', function (e) { showProvTip(e, name); });
+    poly.on('mouseout', function () { hideTip(); });
+    if (info && info.total) poly.on('click', function () { hideTip(); drillProv(name); });
+  }
+
+  /* 地名叠加层：把地市/县区名称画到 2D canvas 上（像素投影 + 碰撞避让），
+     不使用 LabelsLayer/上千 DOM 标记，避免拖动缩放卡顿与大覆盖物量失效 */
+  function ovDrawLabels() {
+    var o = OVMAP; if (!o || !o.cv || !o.amap || !o.raw) return;
+    var craw = window.__CITYMAP_RAW; if (!craw) return;
+    var w = o.box.clientWidth, h = o.box.clientHeight;
+    if (!w || !h) return;
+    var dp = window.devicePixelRatio || 1;
+    if (o.cv.width !== Math.round(w * dp) || o.cv.height !== Math.round(h * dp)) {
+      o.cv.width = Math.round(w * dp); o.cv.height = Math.round(h * dp);
+    }
+    var ctx = o.cv.getContext('2d'); if (!ctx) return;
+    ctx.setTransform(dp, 0, 0, dp, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    var A = window.AMap;
+    var pts = [];
+    /* 省级名称：层级最高（先占位），样式比地市更醒目 */
+    o.raw.forEach(function (p) {
+      if (p.center && p.center.length === 2) pts.push({ n: p.name, lng: p.center[0], lat: p.center[1], lv: 0 });
+    });
+    o.raw.forEach(function (p) {
+      var g = craw[p.name]; if (!g) return;
+      (g.p || []).forEach(function (it) { pts.push({ n: it[0], lng: it[1], lat: it[2], lv: 1 }); });
+      (g.c || []).forEach(function (it) { pts.push({ n: it[0], lng: it[1], lat: it[2], lv: 2 }); });
+    });
+    if (!pts.length) return;
+    pts.forEach(function (pt) {
+      var px;
+      try { px = o.amap.lngLatToContainer(new A.LngLat(pt.lng, pt.lat)); } catch (e) { px = null; }
+      if (!px) { pt.ok = false; return; }
+      pt.x = px.getX ? px.getX() : px.x;
+      pt.y = px.getY ? px.getY() : px.y;
+      pt.ok = pt.x > -20 && pt.x < w + 20 && pt.y > -20 && pt.y < h + 20;
+    });
+    var placed = [], out = 0, county = 0;
+    function collides(b) {
+      for (var i = 0; i < placed.length; i++) {
+        var p = placed[i];
+        if (!(b.x1 < p.x0 || b.x0 > p.x1 || b.y1 < p.y0 || b.y0 > p.y1)) return true;
+      }
+      return false;
+    }
+    function drawLabel(pt, font, fill, strokeW) {
+      ctx.font = font;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(2,12,26,.86)'; ctx.lineWidth = strokeW;
+      ctx.strokeText(pt.n, pt.x, pt.y);
+      ctx.fillStyle = fill;
+      ctx.fillText(pt.n, pt.x, pt.y);
+    }
+    pts.forEach(function (pt) {
+      if (!pt.ok || pt.lv !== 0) return;
+      var tw = pt.n.length * 13.5;
+      var b = { x0: pt.x - tw / 2 - 4, x1: pt.x + tw / 2 + 4, y0: pt.y - 10, y1: pt.y + 10 };
+      if (b.x0 < 6 || b.x1 > w - 6 || b.y0 < 6 || b.y1 > h - 6 || collides(b)) return;
+      placed.push(b);
+      drawLabel({ n: pt.n, x: pt.x, y: pt.y }, '700 12.5px "PingFang SC","Microsoft YaHei",sans-serif', '#eaf6ff', 3.4);
+    });
+    pts.forEach(function (pt) {
+      if (!pt.ok || pt.lv !== 1) return;
+      var tw = pt.n.length * 11.5;
+      var b = { x0: pt.x - tw / 2 - 3, x1: pt.x + tw / 2 + 3, y0: pt.y - 8, y1: pt.y + 8 };
+      if (b.x0 < 6 || b.x1 > w - 6 || b.y0 < 6 || b.y1 > h - 6 || collides(b)) return;
+      placed.push(b); out++;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y - 7, 1.4, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fill();
+      drawLabel({ n: pt.n, x: pt.x, y: pt.y + 3 }, '600 11px "PingFang SC","Microsoft YaHei",sans-serif', '#eefaff', 3);
+    });
+    pts.forEach(function (pt) {
+      if (!pt.ok || pt.lv !== 2 || county >= 260) return;
+      var tw = pt.n.length * 9;
+      var b = { x0: pt.x - tw / 2 - 2, x1: pt.x + tw / 2 + 2, y0: pt.y - 6, y1: pt.y + 6 };
+      if (b.x0 < 6 || b.x1 > w - 6 || b.y0 < 6 || b.y1 > h - 6 || collides(b)) return;
+      placed.push(b); county++;
+      drawLabel(pt, '400 9px "PingFang SC","Microsoft YaHei",sans-serif', 'rgba(214,238,255,.8)', 2.2);
+    });
+  }
+  function ovScheduleLabels() {
+    if (!OVMAP || OVMAP.lblRaf) return;
+    var f = window.requestAnimationFrame || function (cb) { return setTimeout(cb, 16); };
+    OVMAP.lblRaf = f.call(window, function () { OVMAP.lblRaf = 0; ovDrawLabels(); });
+  }
+
+  function ovRebuild(d, map) {
+    var o = OVMAP; if (!o) return;
+    var A = window.AMap;
+    if (o.bg.length) { try { o.amap.remove(o.bg); } catch (e) {} o.bg = []; }
+    if (o.marks.length) { try { o.amap.remove(o.marks); } catch (e) {} o.marks = []; }
+    if (o.labels) { try { o.amap.remove(o.labels); } catch (e) {} o.labels = null; }
+
+    /* 省份达标色面 + 发光省界（辉光层低于主面，只给有客户数据的省份加） */
+    map.raw.forEach(function (p) {
+      var info = d.provMap[p.name];
+      var st = PROV3D[info ? statusCls(info.rate) : 'none'];
+      (p._rings || []).forEach(function (rings) {
+        if (!rings || !rings.length) return;
+        var paths = rings.map(function (ring) {
+          return ring.map(function (pt) { return [pt[0], pt[1]]; });
+        });
+        var path = paths.length === 1 ? paths[0] : paths;
+        var poly = new A.Polygon({
+          path: path, fillColor: st.fill, fillOpacity: st.fo,
+          strokeColor: st.line, strokeWeight: 1.1, strokeOpacity: st.lo,
+          zIndex: 20, bubble: true
+        });
+        ovBindProv(poly, p.name, info);
+        o.bg.push(poly);
+        if (info && info.total) {
+          var glow = new A.Polygon({
+            path: path, fillOpacity: 0, strokeColor: st.glow,
+            strokeWeight: 3.6, strokeOpacity: 0.3, zIndex: 19, bubble: true
+          });
+          ovBindProv(glow, p.name, info);
+          o.bg.push(glow);
+        }
+      });
+    });
+
+    /* 地级市/区县边界细线（assets/citymap.js）：按省合并成一个透明填充多边形描边，
+       避免上千条独立折线压垮高德画布覆盖物上限（曾导致省份填充整层不渲染） */
+    var craw = window.__CITYMAP_RAW;
+    if (craw) {
+      map.raw.forEach(function (p) {
+        var g = craw[p.name]; if (!g || !g.b) return;
+        var rings = [];
+        decodePolys(g.b).forEach(function (group) {
+          (group || []).forEach(function (ring) {
+            if (!ring || ring.length < 3) return;
+            rings.push(ring.map(function (pt) { return [pt[0], pt[1]]; }));
+          });
+        });
+        if (!rings.length) return;
+        o.bg.push(new A.Polygon({
+          path: rings, fillOpacity: 0, strokeColor: '#9fc7ee', strokeOpacity: 0.3,
+          strokeWeight: 1, zIndex: 15, bubble: true
+        }));
+      });
+    }
+    if (o.bg.length) o.amap.add(o.bg);
+
+    /* 地市 / 县区地名：自绘 2D canvas 叠加层（按屏幕像素投影 + 碰撞避让，随地图移动重绘） */
+    if (craw) ovDrawLabels();
+
+    /* 客户点位：中心亮点 + 双层发光圆环 + 脉冲（按状态色） */
+    var centerOf = {};
+    map.raw.forEach(function (p) { if (p.center) centerOf[p.name] = p.center; });
+    d.rows.forEach(function (r) {
+      var c = r.c;
+      if (!DOT_INFO[c.id]) return;
+      var lng, lat;
+      if (typeof c.lng === 'number' && typeof c.lat === 'number' && c.lng && c.lat) { lng = c.lng; lat = c.lat; }
+      else if (r.prov && centerOf[r.prov]) { lng = centerOf[r.prov][0]; lat = centerOf[r.prov][1]; }
+      else return;
+      var st = r.s.status === 'ok' ? 'ok' : (r.s.status === 'part' ? 'part' : 'miss');
+      var m = new A.Marker({
+        position: [lng, lat], anchor: 'center', bubble: true, zIndex: 170,
+        content: '<div class="ov-pm ov-pm-' + st + '"><span class="ov-pm-r1"></span><span class="ov-pm-r2"></span><b></b></div>'
+      });
+      m.on('mouseover', function (e) { showDotTip(e, c.id); });
+      m.on('mousemove', function (e) { showDotTip(e, c.id); });
+      m.on('mouseout', function () { hideTip(); });
+      m.on('click', function () { hideTip(); openCustomer(c.id); });
+      o.marks.push(m);
+    });
+    if (o.marks.length) o.amap.add(o.marks);
+  }
+
+  function renderMap3D(d, map) {
+    var stage = document.querySelector('#overviewView .scr-mapstage');
+    if (!stage) return;
+    if (!(window.AMap && window.AMap.Map)) {
+      if (!OVMAP_FAILED && !OVMAP_POLL) {
+        var tries = 0;
+        OVMAP_POLL = setInterval(function () {
+          if (window.AMap && window.AMap.Map) {
+            clearInterval(OVMAP_POLL); OVMAP_POLL = 0;
+            var v = $('overviewView');
+            if (v && v.classList.contains('on')) render();
+          } else if (++tries > 24) { clearInterval(OVMAP_POLL); OVMAP_POLL = 0; }
+        }, 500);
+      }
+      return;
+    }
+    /* 先显示容器再建图：display:none 时建图会得到 0 尺寸画布 */
+    stage.classList.add('is3d');
+    var o = OVMAP || ensureOvMap(stage);
+    if (!o) { stage.classList.remove('is3d'); return; }
+    /* 容器由隐藏转显示后需重算画布尺寸 */
+    try { o.amap.resize(); } catch (e) {}
+    o.bounds = ovBounds(map);
+    var fit = map.raw.map(function (p) { return p.name; }).join('|');
+    o.raw = map.raw;
+    if (o.fit !== fit) { o.fit = fit; ovFit(); }
+    var sig = d.qk + '#' + fit + '#' + (window.__CITYMAP_RAW ? 'c' : 'n') + '#' + d.rows.map(function (r) {
+      return r.c.id + ':' + r.s.status + ':' + r.c.lng + ',' + r.c.lat;
+    }).join(',');
+    if (sig !== OVMAP_SIG) { OVMAP_SIG = sig; ovRebuild(d, map); }
+    ovScheduleLabels();
   }
 
   function ensureProv() {
