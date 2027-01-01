@@ -1039,7 +1039,6 @@ html body #bkView{
 #map .amap-marker > .amap-icon:has(> img[src*="D97706"]),
 #map .amap-marker > .amap-icon:has(> img[src*="DC2626"]){
   position:relative;overflow:visible !important;
-  background:radial-gradient(circle at 13px 35px,#ffffff 0 1.5px,rgba(var(--gr),1) 2.5px,rgba(var(--gr),.55) 5px,rgba(var(--gr),0) 10.5px) !important;
 }
 #map .amap-marker > .amap-icon > img[src*="0E9F6E"],
 #map .amap-marker > .amap-icon > img[src*="D97706"],
@@ -1056,6 +1055,9 @@ html body #bkView{
 #map .amap-marker > .amap-icon:has(> img[src*="D97706"])::before,
 #map .amap-marker > .amap-icon:has(> img[src*="DC2626"])::before{
   width:17px;height:17px;border:1.5px solid rgba(var(--gr),.88);
+  /* 中心亮点+光晕画在伪元素上（图标盒 26×35、圆心 13,35 贴底边，画在盒背景会被裁掉下半） */
+  background:radial-gradient(circle,#fff 0 1.4px,rgba(var(--gr),1) 2.3px,rgba(var(--gr),.55) 4.4px,rgba(var(--gr),0) 8px);
+  background-origin:border-box;background-clip:border-box;
   box-shadow:0 0 8px rgba(var(--gr),.55),inset 0 0 6px rgba(var(--gr),.28);
   animation:mGlowBreath 2.2s ease-in-out infinite;
 }
